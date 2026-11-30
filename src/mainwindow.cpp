@@ -16,6 +16,7 @@
 #include <QDoubleSpinBox>
 #include <QFrame>
 #include <QSettings>
+#include <QRegularExpression>
 
 static QLabel *valueLabel(const QString &v="--")
 {
@@ -84,12 +85,12 @@ QWidget *MainWindow::buildDashboard()
     status->addStretch();auto *sim=new QPushButton("启动演示数据");status->addWidget(sim);
     connect(sim,&QPushButton::clicked,this,[this](){static double n=0;n+=0.4;MotorState s;s.hasStatus1=s.hasStatus2=s.hasStatus3=true;s.enabled=true;s.driveModeSpeed=true;s.systemState=1;s.speedRpm=1200+qSin(n)*80;s.torqueNm=14+qCos(n)*2;s.motorTempC=30+qSin(n/4)*2;s.controllerTempC=28+qCos(n/5)*2;s.busVoltageV=71.7;s.busCurrentA=27.4;s.phaseCurrentA=5.8;s.position=32767;s.errorCode=0;state_=s;updateDashboard();wave_->appendValue(s.speedRpm);});v->addLayout(status);
     auto *ggrid=new QGridLayout;const QStringList gt={"实际转速","实际转矩","电机温度","控制器温度"};const QStringList gu={"rpm","N·m","°C","°C"};const double lo[]={-30000,-1000, -40,-40},hi[]={30000,1000,205,205};
-    for(int i=0;i<4;++i){auto *g=new GaugeWidget(gt[i],gu[i],lo[i],hi[i]);gauges_<<g;ggrid->addWidget(g,0,i);}v->addWidget(panel("实时仪表",new QWidget),0);auto *gwrap=new QWidget;gwrap->setLayout(ggrid);v->addWidget(gwrap,2);
+    for(int i=0;i<4;++i){auto *g=new GaugeWidget(gt[i],gu[i],lo[i],hi[i]);gauges_<<g;ggrid->addWidget(g,0,i);}auto *gwrap=new QWidget;gwrap->setLayout(ggrid);v->addWidget(gwrap,2);
     auto *bottom=new QHBoxLayout;auto *params=new QGridLayout;
     const QStringList pnames={"母线电压","母线电流","相电流","当前位置"};
     for(int i=0;i<4;++i){auto *card=new QFrame;card->setObjectName("panel");auto *cv=new QVBoxLayout(card);cv->addWidget(new QLabel(pnames[i]));paramLabels_[i]=valueLabel();cv->addWidget(paramLabels_[i]);params->addWidget(card,i/2,i%2);}
     auto *pwrap=new QWidget;pwrap->setLayout(params);bottom->addWidget(panel("电气参数",pwrap),1);
-    auto *stateBox=new QVBoxLayout;faultSummary_=new QLabel("故障代码：无故障");faultSummary_->setObjectName("metricValue");stateBox->addWidget(faultSummary_);stateBox->addWidget(new QLabel("MCU 状态与限功率标志按协议报文实时更新。"));bottom->addWidget(panel("状态与故障",new QWidget),1);
+    auto *stateBox=new QVBoxLayout;faultSummary_=new QLabel("故障代码：无故障");faultSummary_->setObjectName("metricValue");stateBox->addWidget(faultSummary_);stateBox->addWidget(new QLabel("MCU 状态与限功率标志按协议报文实时更新。"));auto *stateWidget=new QWidget;stateWidget->setLayout(stateBox);bottom->addWidget(panel("状态与故障",stateWidget),1);
     auto *bottomWidget=new QWidget;bottomWidget->setLayout(bottom);v->addWidget(bottomWidget,1);
     return page;
 }
