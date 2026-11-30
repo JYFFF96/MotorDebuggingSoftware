@@ -1,6 +1,7 @@
 #include "canadapter.h"
 #include <QCoreApplication>
 #include <QDir>
+#include <QDateTime>
 #include <cstring>
 
 CanAdapter::CanAdapter(QObject *parent):QThread(parent)
