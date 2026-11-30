@@ -29,7 +29,7 @@ static QFrame *panel(const QString &title,QWidget *content,QWidget *parent=nullp
 }
 MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
 {
-    setWindowTitle("新能源汽車驱动电机调试软件");resize(1500,920);setMinimumSize(1100,720);
+    setWindowTitle("新能源汽车驱动电机调试软件");resize(1500,920);setMinimumSize(1100,720);
     auto *root=new QWidget;setCentralWidget(root);auto *outer=new QHBoxLayout(root);outer->setContentsMargins(0,0,0,0);outer->setSpacing(0);
     auto *side=new QWidget;side->setObjectName("sidebar");side->setFixedWidth(220);auto *sv=new QVBoxLayout(side);sv->setContentsMargins(14,16,14,14);
     auto *brand=new QLabel("M   新能源汽车驱动电机调试软件\n      中置电机 · 通讯协议 V5.2");brand->setObjectName("brand");sv->addWidget(brand);sv->addSpacing(22);
@@ -39,7 +39,7 @@ MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
     outer->addWidget(side);
     auto *right=new QWidget;auto *rv=new QVBoxLayout(right);rv->setContentsMargins(0,0,0,0);rv->setSpacing(0);outer->addWidget(right,1);
     auto *top=new QWidget;top->setObjectName("topbar");auto *th=new QHBoxLayout(top);th->setContentsMargins(18,10,18,10);
-    auto *title=new QLabel("新能源汽車驱动电机调试软件  |  中置电机通讯协议 V5.2 · 标准 CAN · Intel 小端");title->setObjectName("topTitle");th->addWidget(title);th->addStretch();
+    auto *title=new QLabel("新能源汽车驱动电机调试软件  |  中置电机通讯协议 V5.2 · 标准 CAN · Intel 小端");title->setObjectName("topTitle");th->addWidget(title);th->addStretch();
     deviceIndex_=new QComboBox;deviceIndex_->addItems({"设备 0","设备 1","设备 2"});
     channel_=new QComboBox;channel_->addItems({"CAN 1","CAN 2"});
     baud_=new QComboBox;baud_->addItems({"250 kbit/s","500 kbit/s"});
