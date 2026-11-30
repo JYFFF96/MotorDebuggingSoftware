@@ -2,6 +2,8 @@
 #include "canadapter.h"
 #include "widgets.h"
 #include <QMainWindow>
+#include <QPushButton>
+#include <QPlainTextEdit>
 #include <QStackedWidget>
 #include <QLabel>
 #include <QTableWidget>
