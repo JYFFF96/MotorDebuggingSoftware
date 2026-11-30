@@ -34,7 +34,7 @@ private:
     QWidget *buildProtocolPage();
     void applyStyle();
     void updateDashboard();
-    void addFrameRow(const CanFrame &frame);
+    void addFrameRow(const CanFrame &frame, bool transmit=false);
     void appendLog(const QString &text);
 
     CanAdapter adapter_;
