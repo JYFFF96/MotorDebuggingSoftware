@@ -1,5 +1,6 @@
 #include "widgets.h"
 #include <QPainter>
+#include <QPainterPath>
 #include <QtMath>
 #include <algorithm>
 
