@@ -115,6 +115,12 @@ QWidget *MainWindow::buildFaultPage()
     auto *p=new QWidget;auto *v=new QVBoxLayout(p);faultTable_=new QTableWidget(0,3);faultTable_->setHorizontalHeaderLabels({"故障代码","故障名称","当前状态"});faultTable_->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
     const int codes[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,27,29,35,37,40,41};
     for(int c:codes){int r=faultTable_->rowCount();faultTable_->insertRow(r);faultTable_->setItem(r,0,new QTableWidgetItem(QString("0x%1").arg(c,2,16,QChar('0')).toUpper()));faultTable_->setItem(r,1,new QTableWidgetItem(MotorProtocol::faultName(c)));faultTable_->setItem(r,2,new QTableWidgetItem(c==0?"正常":"未触发"));}v->addWidget(panel("故障代码表 · Status1 Byte7",faultTable_),3);
+    limitTable_=new QTableWidget(13,3);
+    limitTable_->setHorizontalHeaderLabels({"协议位","限功率/故障标志","状态"});
+    limitTable_->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
+    const QString limitNames[]={"电机过温限功率","控制器过温限功率","过压限功率","欠压限功率","相电流限功率","母线电流限功率","超速限速","过载限幅","功率超限限功率","控制器温度传感器损坏限功率","电机温度传感器损坏限功率","母线电流传感器故障","通讯故障"};
+    for(int i=0;i<13;++i){limitTable_->setItem(i,0,new QTableWidgetItem(QString("Bit%1").arg(48+i)));limitTable_->setItem(i,1,new QTableWidgetItem(limitNames[i]));limitTable_->setItem(i,2,new QTableWidgetItem("未触发"));}
+    v->addWidget(panel("限功率模式位 · Status2 Byte6-7",limitTable_),2);
     auto *hint=new QLabel("故障码定义来自通讯协议第 4 章。0 表示无故障；非零代码显示对应故障名称。是否需要停车/降功率，应结合控制器厂家安全规范判断。");hint->setWordWrap(true);v->addWidget(panel("诊断说明",hint));return p;
 }
 QWidget *MainWindow::buildProtocolPage()
@@ -160,6 +166,7 @@ void MainWindow::updateDashboard()
        .arg(state_.enabled?"已使能":"未使能").arg(state_.driveModeSpeed?"速度":"扭矩"));
     if(faultSummary_)faultSummary_->setText(QString("故障：%1（%2）").arg(state_.errorCode).arg(MotorProtocol::faultName(state_.errorCode)));
     if(faultTable_){for(int r=0;r<faultTable_->rowCount();++r){bool ok=false;int code=faultTable_->item(r,0)->text().mid(2).toInt(&ok,16);faultTable_->item(r,2)->setText(ok&&code==state_.errorCode&&code!=0?"当前故障":code==0&&state_.errorCode==0?"正常":"未触发");}}
+    if(limitTable_){for(int i=0;i<13;++i)limitTable_->item(i,2)->setText((state_.limitFlags&(1u<<i))?"触发":"未触发");}
 }
 void MainWindow::sendCommand()
 {
