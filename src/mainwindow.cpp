@@ -82,7 +82,7 @@ QWidget *MainWindow::buildDashboard()
     auto *page=new QWidget;auto *v=new QVBoxLayout(page);v->setSpacing(12);
     auto *status=new QHBoxLayout;
     statusSummary_=new QLabel("● MCU 系统状态：等待数据");statusSummary_->setObjectName("panelTitle");status->addWidget(statusSummary_);
-    status->addStretch();auto *sim=new QPushButton("启动演示数据");status->addWidget(sim);
+    status->addStretch();auto *sim=new QPushButton("载入演示数据");status->addWidget(sim);
     connect(sim,&QPushButton::clicked,this,[this](){static double n=0;n+=0.4;MotorState s;s.hasStatus1=s.hasStatus2=s.hasStatus3=true;s.enabled=true;s.driveModeSpeed=true;s.systemState=1;s.speedRpm=1200+qSin(n)*80;s.torqueNm=14+qCos(n)*2;s.motorTempC=30+qSin(n/4)*2;s.controllerTempC=28+qCos(n/5)*2;s.busVoltageV=71.7;s.busCurrentA=27.4;s.phaseCurrentA=5.8;s.position=32767;s.errorCode=0;state_=s;updateDashboard();wave_->appendValue(s.speedRpm);});v->addLayout(status);
     auto *ggrid=new QGridLayout;const QStringList gt={"实际转速","实际转矩","电机温度","控制器温度"};const QStringList gu={"rpm","N·m","°C","°C"};const double lo[]={-30000,-1000, -40,-40},hi[]={30000,1000,205,205};
     for(int i=0;i<4;++i){auto *g=new GaugeWidget(gt[i],gu[i],lo[i],hi[i]);gauges_<<g;ggrid->addWidget(g,0,i);}auto *gwrap=new QWidget;gwrap->setLayout(ggrid);v->addWidget(gwrap,2);
