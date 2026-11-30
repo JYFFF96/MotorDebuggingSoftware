@@ -50,7 +50,7 @@ private:
     WaveformWidget *wave_=nullptr;
     QComboBox *waveMetric_=nullptr;
     QTableWidget *frameTable_=nullptr;
-    QTableWidget *faultTable_=nullptr;
+    QTableWidget *faultTable_=nullptr,*limitTable_=nullptr;
     QPlainTextEdit *logView_=nullptr;
     QLineEdit *rawId_=nullptr,*rawData_=nullptr;
     QSpinBox *torque_=nullptr,*speed_=nullptr,*position_=nullptr;
