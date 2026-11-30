@@ -147,11 +147,11 @@ void MainWindow::onFrames(const QVector<CanFrame>&frames)
     for(const auto &f:frames){recentFrames_.append(f);if(recentFrames_.size()>500)recentFrames_.remove(0,recentFrames_.size()-500);addFrameRow(f);MotorProtocol::parse(f,nodeId_,state_);}
     updateDashboard();
 }
-void MainWindow::addFrameRow(const CanFrame &f)
+void MainWindow::addFrameRow(const CanFrame &f,bool transmit)
 {
     if(!frameTable_)return;int r=frameTable_->rowCount();frameTable_->insertRow(r);const QString stamp=QDateTime::currentDateTime().toString("HH:mm:ss.zzz");
     QString bytes;for(int i=0;i<f.data.size();++i){if(i)bytes+=' ';bytes+=QString("%1").arg(quint8(f.data[i]),2,16,QChar('0')).toUpper();}
-    const QStringList cols={stamp,"RX",f.extended?"扩展帧":"标准帧",QString("0x%1").arg(f.id,3,16,QChar('0')).toUpper(),bytes,MotorProtocol::describe(f,nodeId_)};
+    const QStringList cols={stamp,transmit?"TX":"RX",f.extended?"扩展帧":"标准帧",QString("0x%1").arg(f.id,3,16,QChar('0')).toUpper(),bytes,MotorProtocol::describe(f,nodeId_)};
     for(int c=0;c<cols.size();++c)frameTable_->setItem(r,c,new QTableWidgetItem(cols[c]));frameTable_->scrollToBottom();while(frameTable_->rowCount()>1000)frameTable_->removeRow(0);
 }
 void MainWindow::updateDashboard()
@@ -176,7 +176,7 @@ void MainWindow::sendCommand()
     const QString prompt=QString("即将发送电机控制指令：\nID: 0x%1\nDATA: %2\n使能：%3\n模式：%4\n转矩：%5 Nm\n转速：%6 rpm\n位置：%7\n\n请确认电机已固定、急停可用且周边安全。是否继续？")
         .arg(f.id,3,16,QChar('0')).arg(data).arg(c.enable?"是":"否").arg(driveMode_->currentText()).arg(c.torqueNm).arg(c.speedRpm).arg(c.position);
     if(QMessageBox::warning(this,"高风险操作确认",prompt,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
-    QString err;if(!adapter_.sendFrame(f,&err)){QMessageBox::warning(this,"发送失败",err);return;}appendLog("已发送 VCU1_Command: "+data);
+    QString err;if(!adapter_.sendFrame(f,&err)){QMessageBox::warning(this,"发送失败",err);return;}addFrameRow(f,true);appendLog("已发送 VCU1_Command: "+data);
 }
 void MainWindow::sendRawFrame()
 {
@@ -185,7 +185,7 @@ void MainWindow::sendRawFrame()
     const QStringList parts=rawData_->text().split(QRegularExpression("[\\s,;]+"),Qt::SkipEmptyParts);if(parts.size()>8){QMessageBox::warning(this,"格式错误","最多允许 8 个字节。");return;}
     CanFrame f;f.id=id;for(const auto &part:parts){bool b=false;int n=part.toInt(&b,16);if(!b||n<0||n>255){QMessageBox::warning(this,"格式错误","DATA 必须是十六进制字节。");return;}f.data.append(char(n));}
     if(QMessageBox::warning(this,"原始 CAN 发送确认",QString("将向 ID 0x%1 发送 %2 字节数据。该操作可能影响电机控制器，确认继续？").arg(id,3,16,QChar('0')).arg(f.data.size()),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
-    QString err;if(!adapter_.sendFrame(f,&err)){QMessageBox::warning(this,"发送失败",err);return;}appendLog("原始帧发送成功");
+    QString err;if(!adapter_.sendFrame(f,&err)){QMessageBox::warning(this,"发送失败",err);return;}addFrameRow(f,true);appendLog("原始帧发送成功");
 }
 void MainWindow::appendLog(const QString &s){if(logView_)logView_->appendPlainText(QDateTime::currentDateTime().toString("HH:mm:ss.zzz")+"  "+s);}
 void MainWindow::updateWave()
