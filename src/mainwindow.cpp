@@ -241,6 +241,9 @@ void MainWindow::applyStyle()
     #topTitle{font-weight:700;color:#eaf4ff}
     #simulationButton{background:#123b35;border:1px solid #287c68;color:#8ff0c8;font-weight:700;padding:5px 14px;border-radius:6px}
     #simulationButton:hover{background:#185044;border-color:#45b994}
+    #frameFilterButton{background:#0d1523;border:1px solid #213047;border-radius:6px;color:#8296b2;padding:5px 10px;font-size:8pt}
+    #frameFilterButton:hover{border-color:#42718c;color:#d4efff}
+    #frameFilterButton:checked{background:#123041;border:1px solid #2b7893;color:#6bdcf5;font-weight:700}
 
     #panel{background:#101827;border:1px solid #1d2a3d;border-radius:10px}
     #panelHeader{background:transparent;border-bottom:1px solid #1d2a3d}
@@ -574,7 +577,41 @@ QWidget *MainWindow::buildWavePage()
 QWidget *MainWindow::buildCanPage()
 {
     auto *p=new QWidget;auto *v=new QVBoxLayout(p);
-    frameTable_=new QTableWidget(0,6);frameTable_->setHorizontalHeaderLabels({"时间戳","方向","帧类型","CAN ID","DATA[0..7]","解析（协议字段）"});frameTable_->horizontalHeader()->setSectionResizeMode(5,QHeaderView::Stretch);frameTable_->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);frameTable_->setAlternatingRowColors(true);frameTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);v->addWidget(panel("CAN 报文监视",frameTable_),3);
+    auto *monitorContent=new QWidget;
+    auto *monitorLayout=new QVBoxLayout(monitorContent);
+    monitorLayout->setContentsMargins(0,0,0,0);
+    monitorLayout->setSpacing(8);
+    auto *filterRow=new QHBoxLayout;
+    filterRow->setContentsMargins(0,0,0,0);
+    filterRow->addStretch(1);
+    auto *filterGroup=new QButtonGroup(this);
+    filterGroup->setExclusive(true);
+    const QStringList filterNames={"全部","Status1","Status2","Status3","Command"};
+    for(int i=0;i<filterNames.size();++i){
+        auto *button=new QPushButton(filterNames[i]);
+        button->setObjectName("frameFilterButton");
+        button->setCheckable(true);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setMinimumWidth(58);
+        button->setChecked(i==0);
+        filterGroup->addButton(button,i);
+        filterRow->addWidget(button);
+    }
+    connect(filterGroup,qOverload<int>(&QButtonGroup::idClicked),this,[this](int id){
+        currentFrameFilter_=id;
+        refreshFrameTable();
+    });
+    monitorLayout->addLayout(filterRow);
+    frameTable_=new QTableWidget(0,6);
+    frameTable_->setHorizontalHeaderLabels({"时间戳","方向","帧类型","CAN ID","DATA[0..7]","解析（协议字段）"});
+    frameTable_->horizontalHeader()->setSectionResizeMode(5,QHeaderView::Stretch);
+    frameTable_->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
+    frameTable_->setAlternatingRowColors(true);
+    frameTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    frameTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    frameTable_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    monitorLayout->addWidget(frameTable_,1);
+    v->addWidget(panel("CAN 报文监视 · Intel 小端 · 8 Bytes",monitorContent),3);
     auto *form=new QGridLayout;rawId_=new QLineEdit("201");rawData_=new QLineEdit("00 00 00 00 00 00 00 00");form->addWidget(new QLabel("帧 ID (HEX)"),0,0);form->addWidget(rawId_,0,1);form->addWidget(new QLabel("数据（最多 8 字节）"),0,2);form->addWidget(rawData_,0,3);auto *sendRaw=new QPushButton("发送原始报文");form->addWidget(sendRaw,0,4);connect(sendRaw,&QPushButton::clicked,this,&MainWindow::sendRawFrame);
     torque_=new QSpinBox;torque_->setRange(-1000,1000);torque_->setSuffix(" N·m");speed_=new QSpinBox;speed_->setRange(-30000,30000);speed_->setSuffix(" rpm");position_=new QSpinBox;position_->setRange(-32768,32767);driveMode_=new QComboBox;driveMode_->addItems({"扭矩控制","速度控制","位置控制"});enableCommand_=new QCheckBox("使能位（风险操作）");locateCommand_=new QCheckBox("定位指令");form->addWidget(new QLabel("驱动模式"),1,0);form->addWidget(driveMode_,1,1);form->addWidget(new QLabel("转矩指令"),1,2);form->addWidget(torque_,1,3);form->addWidget(new QLabel("转速指令"),2,0);form->addWidget(speed_,2,1);form->addWidget(new QLabel("位置指令"),2,2);form->addWidget(position_,2,3);form->addWidget(enableCommand_,3,0,1,2);form->addWidget(locateCommand_,3,2);auto *send=new QPushButton("发送一次 VCU1_Command");send->setObjectName("primaryButton");form->addWidget(send,3,3,1,2);connect(send,&QPushButton::clicked,this,&MainWindow::sendCommand);
     commandPreview_=new QLabel;commandPreview_->setObjectName("muted");form->addWidget(commandPreview_,4,0,1,5);
@@ -820,9 +857,7 @@ void MainWindow::toggleConnection()
 void MainWindow::onFrames(const QVector<CanFrame>&frames)
 {
     for(const auto &f:frames){
-        recentFrames_.append(f);
-        if(recentFrames_.size()>500)recentFrames_.remove(0,recentFrames_.size()-500);
-        addFrameRow(f);
+        addFrameRow(f,false);
         if(MotorProtocol::parse(f,nodeId_,state_)){
             if(f.id==MotorProtocol::status1BaseId+quint32(nodeId_))freshStatus1_=true;
             else if(f.id==MotorProtocol::status2BaseId+quint32(nodeId_))freshStatus2_=true;
@@ -831,12 +866,52 @@ void MainWindow::onFrames(const QVector<CanFrame>&frames)
     }
     updateDashboard();
 }
+bool MainWindow::frameMatchesFilter(const CanFrame &f,bool transmit) const
+{
+    const quint32 commandId=MotorProtocol::commandBaseId+quint32(nodeId_);
+    const quint32 status1Id=MotorProtocol::status1BaseId+quint32(nodeId_);
+    const quint32 status2Id=MotorProtocol::status2BaseId+quint32(nodeId_);
+    const quint32 status3Id=MotorProtocol::status3BaseId+quint32(nodeId_);
+    switch(currentFrameFilter_){
+    case 1:return !transmit&&f.id==status1Id;
+    case 2:return !transmit&&f.id==status2Id;
+    case 3:return !transmit&&f.id==status3Id;
+    case 4:return transmit&&f.id==commandId;
+    default:return true;
+    }
+}
 void MainWindow::addFrameRow(const CanFrame &f,bool transmit)
 {
-    if(!frameTable_)return;int r=frameTable_->rowCount();frameTable_->insertRow(r);const QString stamp=QDateTime::currentDateTime().toString("HH:mm:ss.zzz");
-    QString bytes;for(int i=0;i<f.data.size();++i){if(i)bytes+=' ';bytes+=QString("%1").arg(quint8(f.data[i]),2,16,QChar('0')).toUpper();}
+    const qint64 timestamp=QDateTime::currentMSecsSinceEpoch();
+    recentFrames_.append({f,transmit,timestamp});
+    while(recentFrames_.size()>500)recentFrames_.remove(0);
+    if(!frameTable_||!frameMatchesFilter(f,transmit))return;
+    frameTable_->insertRow(0);
+    const QString stamp=QDateTime::fromMSecsSinceEpoch(timestamp).toString("HH:mm:ss.zzz");
+    QString bytes;
+    for(int i=0;i<f.data.size();++i){if(i)bytes+=' ';bytes+=QString("%1").arg(quint8(f.data[i]),2,16,QChar('0')).toUpper();}
     const QStringList cols={stamp,transmit?"TX":"RX",f.extended?"扩展帧":"标准帧",QString("0x%1").arg(f.id,3,16,QChar('0')).toUpper(),bytes,MotorProtocol::describe(f,nodeId_)};
-    for(int c=0;c<cols.size();++c)frameTable_->setItem(r,c,new QTableWidgetItem(cols[c]));frameTable_->scrollToBottom();while(frameTable_->rowCount()>1000)frameTable_->removeRow(0);
+    for(int col=0;col<cols.size();++col)frameTable_->setItem(0,col,new QTableWidgetItem(cols[col]));
+    while(frameTable_->rowCount()>500)frameTable_->removeRow(frameTable_->rowCount()-1);
+}
+void MainWindow::refreshFrameTable()
+{
+    if(!frameTable_)return;
+    frameTable_->setUpdatesEnabled(false);
+    frameTable_->setRowCount(0);
+    for(int i=recentFrames_.size()-1;i>=0;--i){
+        const auto &record=recentFrames_[i];
+        if(!frameMatchesFilter(record.frame,record.transmit))continue;
+        const int row=frameTable_->rowCount();
+        frameTable_->insertRow(row);
+        const CanFrame &f=record.frame;
+        const QString stamp=QDateTime::fromMSecsSinceEpoch(record.timestampMs).toString("HH:mm:ss.zzz");
+        QString bytes;
+        for(int j=0;j<f.data.size();++j){if(j)bytes+=' ';bytes+=QString("%1").arg(quint8(f.data[j]),2,16,QChar('0')).toUpper();}
+        const QStringList cols={stamp,record.transmit?"TX":"RX",f.extended?"扩展帧":"标准帧",QString("0x%1").arg(f.id,3,16,QChar('0')).toUpper(),bytes,MotorProtocol::describe(f,nodeId_)};
+        for(int col=0;col<cols.size();++col)frameTable_->setItem(row,col,new QTableWidgetItem(cols[col]));
+    }
+    frameTable_->setUpdatesEnabled(true);
 }
 void MainWindow::updateDashboard()
 {
