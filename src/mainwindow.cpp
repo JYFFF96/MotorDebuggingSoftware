@@ -15,6 +15,8 @@
 #include <QScrollArea>
 #include <QDoubleSpinBox>
 #include <QFrame>
+#include <QButtonGroup>
+#include <QSizePolicy>
 #include <QSettings>
 #include <QRegularExpression>
 
