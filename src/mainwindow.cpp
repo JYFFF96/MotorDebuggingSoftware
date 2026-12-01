@@ -189,7 +189,7 @@ void MainWindow::applyStyle()
     #topTitle{font-weight:700;color:#eaf4ff}
     #panel{background:#101827;border:1px solid #1d2a3d;border-radius:10px}
     #panelTitle{font-size:11pt;font-weight:700;color:#e9f3ff;border-bottom:1px solid #1d2a3d;padding-bottom:8px}
-    #dashboardStatusPill{background:#101c28;border:1px solid #23394b;border-radius:15px;padding:6px 10px;font-size:8pt;color:#9fb5cf}
+    #pillSystem,#pillEnable,#pillMode,#pillBrake,#pillFault,#pillLimit{background:#101c28;border:1px solid #23394b;border-radius:15px;padding:6px 10px;font-size:8pt;color:#9fb5cf}
     #gaugeCard{background:#0e1623;border:1px solid #1c2b3e;border-radius:10px}
     #electricalCell{background:#101b2a;border:1px solid #1d2d42}
     #electricalName{background:transparent;color:#9eb4d0;font-size:8pt}
