@@ -23,7 +23,43 @@
 #include <QSettings>
 #include <QRegularExpression>
 #include <QMouseEvent>
+#include <QPainter>
 #include <functional>
+
+class ToggleSwitch : public QCheckBox
+{
+public:
+    using QCheckBox::QCheckBox;
+    QSize sizeHint() const override
+    {
+        return QSize(52 + fontMetrics().horizontalAdvance(text()), qMax(24, fontMetrics().height()));
+    }
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QRect track(0, (height() - 22) / 2, 42, 22);
+        const QColor trackColor = !isEnabled() ? QColor("#283444")
+                                : isChecked() ? QColor("#1686a5") : QColor("#35445a");
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(trackColor);
+        painter.drawRoundedRect(track, 11, 11);
+        const int knobX = isChecked() ? track.right() - 19 : track.left() + 3;
+        painter.setBrush(isEnabled() ? QColor("#f4f8fc") : QColor("#a0acba"));
+        painter.drawEllipse(QRect(knobX, track.top() + 3, 16, 16));
+        painter.setPen(palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::WindowText));
+        painter.drawText(QRect(52, 0, qMax(0, width() - 52), height()),
+                         Qt::AlignLeft | Qt::AlignVCenter, text());
+        if (hasFocus()) {
+            QPen pen(palette().color(QPalette::Highlight));
+            pen.setStyle(Qt::DashLine);
+            painter.setPen(pen);
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 3, 3);
+        }
+    }
+};
 
 class ClickableFrame : public QFrame
 {
@@ -285,7 +321,7 @@ void MainWindow::applyStyle()
     QLineEdit,QSpinBox,QComboBox,QPlainTextEdit{background:#0b1220;border:1px solid #26364c;border-radius:4px;padding:6px;color:#dce7f8;selection-background-color:#1b7895}
     QTableWidget{background:#0d1522;alternate-background-color:#111c2c;gridline-color:#1e2b3e;border:1px solid #1d2a3d}
     QHeaderView::section{background:#172235;color:#8fa6c4;border:0;padding:7px}
-    QCheckBox{spacing:7px;color:#a9bdd8} QCheckBox#toggleSwitch{spacing:9px;padding:3px 4px;} QCheckBox#toggleSwitch::indicator{width:38px;height:20px;border-radius:10px;background:#263449;border:1px solid #3b4c65;} QCheckBox#toggleSwitch::indicator:checked{background:#267f98;border:1px solid #58c8df;} QPushButton#modeButton{padding:7px 12px;border:1px solid #26364b;border-radius:7px;background:#111a29;color:#91a6c2;} QPushButton#modeButton:checked{background:#173849;border:1px solid #329bb4;color:#55c9e3;font-weight:700;} QFrame#bitCell{border:1px solid #25354a;border-radius:6px;background:#101827;} QLabel#bitValue{color:#65cce5;font-weight:700;} QLabel#commandFieldTitle{font-weight:700;color:#e2eaf6;} QLabel#commandCurrent{color:#59c7df;font-weight:700;} QLineEdit#rawCanData{font-family:Consolas,monospace;font-size:18px;font-weight:700;letter-spacing:2px;color:#5bcbe4;padding:10px;border:1px solid #2b3b52;border-radius:8px;background:#0b1320;}
+    QCheckBox{spacing:7px;color:#a9bdd8} QPushButton#modeButton{padding:7px 12px;border:1px solid #26364b;border-radius:7px;background:#111a29;color:#91a6c2;} QPushButton#modeButton:checked{background:#173849;border:1px solid #329bb4;color:#55c9e3;font-weight:700;} QFrame#bitCell{border:1px solid #25354a;border-radius:6px;background:#101827;} QLabel#bitValue{color:#65cce5;font-weight:700;} QLabel#commandFieldTitle{font-weight:700;color:#e2eaf6;} QLabel#commandCurrent{color:#59c7df;font-weight:700;} QLineEdit#rawCanData{font-family:Consolas,monospace;font-size:18px;font-weight:700;letter-spacing:2px;color:#5bcbe4;padding:10px;border:1px solid #2b3b52;border-radius:8px;background:#0b1320;}
     QTabWidget::pane{border:1px solid #24354b}
     QScrollBar:vertical{background:#0b1220;width:10px}
     QScrollBar::handle:vertical{background:#2b3d55;border-radius:4px}
@@ -616,9 +652,9 @@ QWidget *MainWindow::buildCanPage()
     auto *rootLayout=new QVBoxLayout(commandRoot);rootLayout->setContentsMargins(0,0,0,0);rootLayout->setSpacing(10);
     auto *sendRow=new QHBoxLayout;
     rawId_=new QLineEdit("201");rawId_->setMaximumWidth(110);
-    sendPeriod_=new QSpinBox;sendPeriod_->setRange(1,60000);sendPeriod_->setValue(20);sendPeriod_->setSuffix(" ms");sendPeriod_->setMaximumWidth(145);
-    sendCount_=new QSpinBox;sendCount_->setRange(0,1000000);sendCount_->setValue(0);sendCount_->setMaximumWidth(145);
-    periodicSend_=new QCheckBox("周期发送");periodicSend_->setObjectName("toggleSwitch");
+    sendPeriod_=new QSpinBox;sendPeriod_->setButtonSymbols(QAbstractSpinBox::NoButtons);sendPeriod_->setRange(1,60000);sendPeriod_->setValue(20);sendPeriod_->setSuffix(" ms");sendPeriod_->setMaximumWidth(145);
+    sendCount_=new QSpinBox;sendCount_->setButtonSymbols(QAbstractSpinBox::NoButtons);sendCount_->setRange(0,1000000);sendCount_->setValue(0);sendCount_->setMaximumWidth(145);
+    periodicSend_=new ToggleSwitch("周期发送");periodicSend_->setObjectName("toggleSwitch");
     auto *sendOnce=new QPushButton("发送报文");sendOnce->setObjectName("primaryButton");
     sentCountLabel_=new QLabel("已发送 0 次");sentCountLabel_->setObjectName("muted");
     sendRow->addWidget(new QLabel("帧 ID 0x"));sendRow->addWidget(rawId_);sendRow->addSpacing(8);
@@ -629,22 +665,22 @@ QWidget *MainWindow::buildCanPage()
     auto *body=new QHBoxLayout;body->setSpacing(18);
     auto *left=new QWidget;auto *leftLayout=new QVBoxLayout(left);leftLayout->setContentsMargins(0,0,0,0);leftLayout->setSpacing(10);
     auto *flagsRow=new QHBoxLayout;
-    enableCommand_=new QCheckBox("使能 Bit0");enableCommand_->setObjectName("toggleSwitch");
+    enableCommand_=new ToggleSwitch("使能 Bit0");enableCommand_->setObjectName("toggleSwitch");
     driveMode_=new QComboBox;driveMode_->addItems({"扭矩控制","速度控制","位置控制"});driveMode_->setVisible(false);
     driveModeButtons_=new QButtonGroup(this);driveModeButtons_->setExclusive(true);
     auto *modeBox=new QWidget;auto *modeLayout=new QHBoxLayout(modeBox);modeLayout->setContentsMargins(0,0,0,0);modeLayout->setSpacing(4);
     const QStringList modeNames={"0 扭矩控制","1 速度控制","2 位置控制"};
     for(int i=0;i<modeNames.size();++i){auto *b=new QPushButton(modeNames[i]);b->setCheckable(true);b->setObjectName("modeButton");driveModeButtons_->addButton(b,i);modeLayout->addWidget(b);}
-    locateCommand_=new QCheckBox("定位 Bit3");locateCommand_->setObjectName("toggleSwitch");
+    locateCommand_=new ToggleSwitch("定位 Bit3");locateCommand_->setObjectName("toggleSwitch");
     flagsRow->addWidget(enableCommand_);flagsRow->addWidget(modeBox);flagsRow->addWidget(locateCommand_);flagsRow->addStretch(1);leftLayout->addLayout(flagsRow);
     auto *bitsRow=new QHBoxLayout;bitsRow->setSpacing(5);
     for(int bit=7;bit>=0;--bit){auto *cell=new QFrame;cell->setObjectName("bitCell");auto *cl=new QVBoxLayout(cell);cl->setContentsMargins(7,4,7,4);cl->setSpacing(0);auto *name=new QLabel(QString("B%1").arg(bit));name->setObjectName("muted");auto *value=new QLabel("0");value->setAlignment(Qt::AlignCenter);value->setObjectName("bitValue");cl->addWidget(name);cl->addWidget(value);commandBitLabels_[bit]=value;bitsRow->addWidget(cell);}
     leftLayout->addLayout(bitsRow);
-    torque_=new QDoubleSpinBox;torque_->setRange(-1000.0,1000.0);torque_->setDecimals(1);torque_->setSingleStep(0.1);torque_->setSuffix(" N·m");torque_->setMinimumWidth(130);
+    torque_=new QDoubleSpinBox;torque_->setButtonSymbols(QAbstractSpinBox::NoButtons);torque_->setRange(-1000.0,1000.0);torque_->setDecimals(1);torque_->setSingleStep(0.1);torque_->setSuffix(" N·m");torque_->setMinimumWidth(130);
     torqueSlider_=new QSlider(Qt::Horizontal);torqueSlider_->setRange(0,20000);torqueSlider_->setValue(10000);
-    speed_=new QSpinBox;speed_->setRange(-30000,30000);speed_->setSuffix(" rpm");speed_->setMinimumWidth(130);
+    speed_=new QSpinBox;speed_->setButtonSymbols(QAbstractSpinBox::NoButtons);speed_->setRange(-30000,30000);speed_->setSuffix(" rpm");speed_->setMinimumWidth(130);
     speedSlider_=new QSlider(Qt::Horizontal);speedSlider_->setRange(0,60000);speedSlider_->setValue(31200);
-    position_=new QSpinBox;position_->setRange(-32768,32767);position_->setSuffix(" cnt");position_->setMinimumWidth(130);
+    position_=new QSpinBox;position_->setButtonSymbols(QAbstractSpinBox::NoButtons);position_->setRange(-32768,32767);position_->setSuffix(" cnt");position_->setMinimumWidth(130);
     positionSlider_=new QSlider(Qt::Horizontal);positionSlider_->setRange(0,65535);positionSlider_->setValue(32768);
     auto addValueRow=[&](const QString &title,const QString &scale,QSlider *slider,QWidget *spin,const QString &initial){
         auto *wrap=new QWidget;auto *vl=new QVBoxLayout(wrap);vl->setContentsMargins(0,5,0,5);vl->setSpacing(5);
