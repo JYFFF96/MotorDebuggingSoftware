@@ -41,9 +41,7 @@ private:
     MotorState state_;
     int nodeId_=1;
     QStackedWidget *pages_=nullptr;
-    QLabel *connectionLabel_=nullptr,*sideConnectionInfo_=nullptr,*sideConnectionState_=nullptr;
-    QPushButton *connectButton_=nullptr;
-    QComboBox *deviceIndex_=nullptr,*channel_=nullptr,*baud_=nullptr;
+    QLabel *sideConnectionInfo_=nullptr,*sideConnectionState_=nullptr;
     QVector<GaugeWidget*> gauges_;
     QLabel *paramLabels_[4]{};
     QLabel *statusSummary_=nullptr,*faultSummary_=nullptr;
