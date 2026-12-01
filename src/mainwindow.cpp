@@ -276,6 +276,8 @@ void MainWindow::toggleConnection()
     heading->setObjectName("dialogHeading");
     auto *status = new QLabel(adapter_.isConnected() ? "● 已连接" : "● 未连接");
     status->setObjectName("dialogStatus");
+    if (adapter_.isConnected())
+        status->setStyleSheet("color:#55d6a2;");
     header->addWidget(icon);
     header->addWidget(heading);
     header->addStretch();
