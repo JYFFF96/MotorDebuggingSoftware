@@ -613,16 +613,38 @@ QWidget *MainWindow::buildCanPage()
     monitorLayout->addWidget(frameTable_,1);
     v->addWidget(panel("CAN 报文监视 · Intel 小端 · 8 Bytes",monitorContent),3);
     auto *form=new QGridLayout;rawId_=new QLineEdit("201");rawData_=new QLineEdit("00 00 00 00 00 00 00 00");form->addWidget(new QLabel("帧 ID (HEX)"),0,0);form->addWidget(rawId_,0,1);form->addWidget(new QLabel("数据（最多 8 字节）"),0,2);form->addWidget(rawData_,0,3);auto *sendRaw=new QPushButton("发送原始报文");form->addWidget(sendRaw,0,4);connect(sendRaw,&QPushButton::clicked,this,&MainWindow::sendRawFrame);
-    torque_=new QSpinBox;torque_->setRange(-1000,1000);torque_->setSuffix(" N·m");speed_=new QSpinBox;speed_->setRange(-30000,30000);speed_->setSuffix(" rpm");position_=new QSpinBox;position_->setRange(-32768,32767);driveMode_=new QComboBox;driveMode_->addItems({"扭矩控制","速度控制","位置控制"});enableCommand_=new QCheckBox("使能位（风险操作）");locateCommand_=new QCheckBox("定位指令");form->addWidget(new QLabel("驱动模式"),1,0);form->addWidget(driveMode_,1,1);form->addWidget(new QLabel("转矩指令"),1,2);form->addWidget(torque_,1,3);form->addWidget(new QLabel("转速指令"),2,0);form->addWidget(speed_,2,1);form->addWidget(new QLabel("位置指令"),2,2);form->addWidget(position_,2,3);form->addWidget(enableCommand_,3,0,1,2);form->addWidget(locateCommand_,3,2);auto *send=new QPushButton("发送一次 VCU1_Command");send->setObjectName("primaryButton");form->addWidget(send,3,3,1,2);connect(send,&QPushButton::clicked,this,&MainWindow::sendCommand);
+    torque_=new QDoubleSpinBox;torque_->setRange(-1000.0,1000.0);torque_->setDecimals(1);torque_->setSingleStep(0.1);torque_->setSuffix(" N·m");
+    speed_=new QSpinBox;speed_->setRange(-30000,30000);speed_->setSuffix(" rpm");
+    position_=new QSpinBox;position_->setRange(-32768,32767);
+    driveMode_=new QComboBox;driveMode_->addItems({"扭矩控制","速度控制","位置控制"});
+    enableCommand_=new QCheckBox("使能位（风险操作）");locateCommand_=new QCheckBox("定位指令");
+    form->addWidget(new QLabel("驱动模式"),1,0);form->addWidget(driveMode_,1,1);
+    form->addWidget(new QLabel("转矩指令"),1,2);form->addWidget(torque_,1,3);
+    form->addWidget(new QLabel("转速指令"),2,0);form->addWidget(speed_,2,1);
+    form->addWidget(new QLabel("位置指令"),2,2);form->addWidget(position_,2,3);
+    form->addWidget(enableCommand_,3,0,1,2);form->addWidget(locateCommand_,3,2);
+    auto *send=new QPushButton("发送一次 VCU1_Command");send->setObjectName("primaryButton");
+    form->addWidget(send,3,3,1,2);connect(send,&QPushButton::clicked,this,&MainWindow::sendCommand);
     commandPreview_=new QLabel;commandPreview_->setObjectName("muted");form->addWidget(commandPreview_,4,0,1,5);
-    auto refreshPreview=[this](){MotorCommand c;c.enable=enableCommand_->isChecked();c.driveMode=quint8(driveMode_->currentIndex());c.locate=locateCommand_->isChecked();c.torqueNm=torque_->value();c.speedRpm=qint16(speed_->value());c.position=qint16(position_->value());const CanFrame f=MotorProtocol::buildCommand(c,nodeId_);QString bytes;for(int i=0;i<8;++i){if(i)bytes+=' ';bytes+=QString("%1").arg(quint8(f.data[i]),2,16,QChar('0')).toUpper();}commandPreview_->setText("待发送 DATA（Intel 小端）："+bytes);};
-    connect(torque_,qOverload<int>(&QSpinBox::valueChanged),this,[refreshPreview](int){refreshPreview();});
-    connect(speed_,qOverload<int>(&QSpinBox::valueChanged),this,[refreshPreview](int){refreshPreview();});
-    connect(position_,qOverload<int>(&QSpinBox::valueChanged),this,[refreshPreview](int){refreshPreview();});
-    connect(driveMode_,&QComboBox::currentIndexChanged,this,[refreshPreview](int){refreshPreview();});
-    connect(enableCommand_,&QCheckBox::toggled,this,[refreshPreview](bool){refreshPreview();});
-    connect(locateCommand_,&QCheckBox::toggled,this,[refreshPreview](bool){refreshPreview();});
-    refreshPreview();
+    auto updateFromParameters=[this](){if(!syncingCommandFields_)syncCommandDataFromParameters();};
+    connect(torque_,qOverload<double>(&QDoubleSpinBox::valueChanged),this,[updateFromParameters](double){updateFromParameters();});
+    connect(speed_,qOverload<int>(&QSpinBox::valueChanged),this,[updateFromParameters](int){updateFromParameters();});
+    connect(position_,qOverload<int>(&QSpinBox::valueChanged),this,[updateFromParameters](int){updateFromParameters();});
+    connect(driveMode_,qOverload<int>(&QComboBox::currentIndexChanged),this,[updateFromParameters](int){updateFromParameters();});
+    connect(enableCommand_,&QCheckBox::toggled,this,[updateFromParameters](bool){updateFromParameters();});
+    connect(locateCommand_,&QCheckBox::toggled,this,[updateFromParameters](bool){updateFromParameters();});
+    connect(rawData_,&QLineEdit::editingFinished,this,[this](){
+        QString error;
+        if(!syncCommandParametersFromData(&error))commandPreview_->setText("DATA 未同步："+error);
+    });
+    connect(rawId_,&QLineEdit::editingFinished,this,[this](){
+        const QString id=rawId_->text().trimmed();
+        if(id.compare("201",Qt::CaseInsensitive)==0||id.compare("0x201",Qt::CaseInsensitive)==0){
+            QString error;
+            if(!syncCommandParametersFromData(&error))commandPreview_->setText("DATA 未同步："+error);
+        }else commandPreview_->setText("当前 ID 非 0x201，参数区不参与解析");
+    });
+    syncCommandDataFromParameters();
     auto *w=new QWidget;w->setLayout(form);v->addWidget(panel("报文发送 · 参数化指令",w),1);
     logView_=new QPlainTextEdit;logView_->setReadOnly(true);logView_->setMaximumBlockCount(200);v->addWidget(panel("操作日志",logView_),1);return p;
 }
@@ -971,6 +993,78 @@ void MainWindow::updateDashboard()
             limitTable_->item(i, 2)->setText((state_.limitFlags & (1u << i)) ? "触发" : "未触发");
     }
 }
+void MainWindow::syncCommandDataFromParameters()
+{
+    if(syncingCommandFields_||!rawData_||!rawId_)return;
+    const QString id=rawId_->text().trimmed();
+    if(id.compare("201",Qt::CaseInsensitive)!=0&&id.compare("0x201",Qt::CaseInsensitive)!=0){
+        if(commandPreview_)commandPreview_->setText("当前 ID 非 0x201，参数变化不会覆盖原始 DATA");
+        return;
+    }
+    MotorCommand command;
+    command.enable=enableCommand_->isChecked();
+    command.driveMode=quint8(driveMode_->currentIndex());
+    command.locate=locateCommand_->isChecked();
+    command.torqueNm=torque_->value();
+    command.speedRpm=qint16(speed_->value());
+    command.position=qint16(position_->value());
+    const CanFrame frame=MotorProtocol::buildCommand(command,nodeId_);
+    QStringList bytes;
+    for(int i=0;i<frame.data.size();++i)
+        bytes<<QString("%1").arg(quint8(frame.data[i]),2,16,QChar('0')).toUpper();
+    syncingCommandFields_=true;
+    rawData_->setText(bytes.join(' '));
+    syncingCommandFields_=false;
+    if(commandPreview_)commandPreview_->setText("参数已同步至 DATA（Intel 小端）："+bytes.join(' '));
+}
+bool MainWindow::syncCommandParametersFromData(QString *error)
+{
+    if(syncingCommandFields_)return true;
+    const QString id=rawId_?rawId_->text().trimmed():QString();
+    if(id.compare("201",Qt::CaseInsensitive)!=0&&id.compare("0x201",Qt::CaseInsensitive)!=0){
+        if(error)*error="当前帧 ID 不是 0x201";
+        return false;
+    }
+    const QStringList parts=rawData_->text().split(QRegularExpression("[\\s,;]+"),Qt::SkipEmptyParts);
+    if(parts.size()!=8){
+        if(error)*error="VCU1_Command 必须恰好包含 8 个十六进制字节";
+        return false;
+    }
+    QByteArray data;
+    for(const QString &part:parts){
+        bool ok=false;
+        const int value=part.toInt(&ok,16);
+        if(!ok||value<0||value>255||part.size()>2){
+            if(error)*error=QString("无效的十六进制字节：%1").arg(part);
+            return false;
+        }
+        data.append(char(value));
+    }
+    const quint8 flags=quint8(data[0]);
+    const int mode=(flags>>1)&0x03;
+    if(mode>2){
+        if(error)*error="Byte0 的驱动模式值为 3，协议未定义，参数未更新";
+        return false;
+    }
+    const double torque=MotorProtocol::readU16LE(data,1)*0.1-1000.0;
+    const int speed=int(MotorProtocol::readU16LE(data,3))-30000;
+    const int position=int(MotorProtocol::readU16LE(data,5))-32768;
+    syncingCommandFields_=true;
+    {
+        const QSignalBlocker b0(enableCommand_),b1(locateCommand_),b2(driveMode_);
+        const QSignalBlocker b3(torque_),b4(speed_),b5(position_);
+        enableCommand_->setChecked(flags&0x01);
+        driveMode_->setCurrentIndex(mode);
+        locateCommand_->setChecked(flags&0x08);
+        torque_->setValue(torque);
+        speed_->setValue(speed);
+        position_->setValue(position);
+    }
+    syncingCommandFields_=false;
+    if(commandPreview_)commandPreview_->setText(QString("DATA 已解析并同步参数：转矩 %1 N·m · 转速 %2 rpm · 位置 %3")
+        .arg(torque,0,'f',1).arg(speed).arg(position));
+    return true;
+}
 void MainWindow::sendCommand()
 {
     if(!adapter_.isConnected()){QMessageBox::warning(this,"发送失败","请先连接 CAN 设备。");return;}
@@ -986,7 +1080,12 @@ void MainWindow::sendRawFrame()
     if(!adapter_.isConnected()){QMessageBox::warning(this,"发送失败","请先连接 CAN 设备。");return;}
     bool ok=false;quint32 id=rawId_->text().toUInt(&ok,16);if(!ok||id>0x7ff){QMessageBox::warning(this,"格式错误","标准 CAN ID 应为 0x000～0x7FF。");return;}
     const QStringList parts=rawData_->text().split(QRegularExpression("[\\s,;]+"),Qt::SkipEmptyParts);if(parts.size()>8){QMessageBox::warning(this,"格式错误","最多允许 8 个字节。");return;}
-    CanFrame f;f.id=id;for(const auto &part:parts){bool b=false;int n=part.toInt(&b,16);if(!b||n<0||n>255){QMessageBox::warning(this,"格式错误","DATA 必须是十六进制字节。");return;}f.data.append(char(n));}
+    CanFrame f;f.id=id;for(const auto &part:parts){bool b=false;int n=part.toInt(&b,16);if(!b||n<0||n>255||part.size()>2){QMessageBox::warning(this,"格式错误","DATA 必须是十六进制字节。");return;}f.data.append(char(n));}
+    if(id==MotorProtocol::commandBaseId+quint32(nodeId_)){
+        if(f.data.size()!=8){QMessageBox::warning(this,"格式错误","VCU1_Command 必须恰好为 8 字节。");return;}
+        QString syncError;
+        if(!syncCommandParametersFromData(&syncError)){QMessageBox::warning(this,"参数解析失败",syncError);return;}
+    }
     if(QMessageBox::warning(this,"原始 CAN 发送确认",QString("将向 ID 0x%1 发送 %2 字节数据。该操作可能影响电机控制器，确认继续？").arg(id,3,16,QChar('0')).arg(f.data.size()),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
     QString err;if(!adapter_.sendFrame(f,&err)){QMessageBox::warning(this,"发送失败",err);return;}addFrameRow(f,true);appendLog("原始帧发送成功");
 }
