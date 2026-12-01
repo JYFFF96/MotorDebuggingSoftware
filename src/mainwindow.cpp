@@ -53,10 +53,51 @@ static QLabel *valueLabel(const QString &v="--")
 {
     auto *l=new QLabel(v);l->setObjectName("metricValue");return l;
 }
-static QFrame *panel(const QString &title,QWidget *content,QWidget *parent=nullptr)
+static QFrame *panel(const QString &title, QWidget *content, QWidget *parent = nullptr)
 {
-    auto *f=new QFrame(parent);f->setObjectName("panel");auto *v=new QVBoxLayout(f);v->setContentsMargins(14,10,14,12);v->setSpacing(10);
-    auto *t=new QLabel(title);t->setObjectName("panelTitle");v->addWidget(t);v->addWidget(content);return f;
+    auto *frame = new QFrame(parent);
+    frame->setObjectName("panel");
+
+    auto *layout = new QVBoxLayout(frame);
+    layout->setContentsMargins(14, 10, 14, 12);
+    layout->setSpacing(10);
+
+    // Compact section header: cyan accent, clear title and a muted protocol badge.
+    QStringList parts = title.split(" · ", Qt::SkipEmptyParts);
+    QString heading = parts.isEmpty() ? title : parts.takeFirst();
+    if (heading == "MCU_Status1" && !parts.isEmpty())
+        heading += " · " + parts.takeFirst();
+    const QString badgeText = parts.join("  ·  ");
+
+    auto *header = new QWidget(frame);
+    header->setObjectName("panelHeader");
+    header->setFixedHeight(28);
+    auto *headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(0, 0, 0, 7);
+    headerLayout->setSpacing(8);
+
+    auto *accent = new QFrame(header);
+    accent->setObjectName("panelAccent");
+    accent->setFixedSize(3, 14);
+    headerLayout->addWidget(accent);
+
+    auto *headingLabel = new QLabel(heading, header);
+    headingLabel->setObjectName("panelTitle");
+    headerLayout->addWidget(headingLabel);
+
+    if (!badgeText.isEmpty()) {
+        auto *badge = new QLabel(badgeText, header);
+        badge->setObjectName("panelBadge");
+        headerLayout->addWidget(badge);
+    }
+    headerLayout->addStretch(1);
+    layout->addWidget(header, 0);
+
+    if (content) {
+        content->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        layout->addWidget(content, 1);
+    }
+    return frame;
 }
 MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
 {
@@ -188,7 +229,10 @@ void MainWindow::applyStyle()
     #topbar{background:#0b111c;border-bottom:1px solid #1b293b}
     #topTitle{font-weight:700;color:#eaf4ff}
     #panel{background:#101827;border:1px solid #1d2a3d;border-radius:10px}
-    #panelTitle{font-size:11pt;font-weight:700;color:#e9f3ff;border-bottom:1px solid #1d2a3d;padding-bottom:8px}
+    #panelHeader{background:transparent;border-bottom:1px solid #1d2a3d}
+    #panelAccent{background:#63d7ee;border-radius:1px}
+    #panelTitle{background:transparent;font-size:10pt;font-weight:700;color:#e9f3ff;padding:0;border:0}
+    #panelBadge{background:#0d1522;border:1px solid #1c2a3d;border-radius:4px;color:#7188a8;font-size:7.5pt;padding:2px 6px}
     #pillSystem,#pillEnable,#pillMode,#pillBrake,#pillFault,#pillLimit{background:#101c28;border:1px solid #23394b;border-radius:15px;padding:6px 10px;font-size:8pt;color:#9fb5cf}
     #gaugeCard{background:#0e1623;border:1px solid #1c2b3e;border-radius:10px}
     #electricalCell{background:#101b2a;border:1px solid #1d2d42}
