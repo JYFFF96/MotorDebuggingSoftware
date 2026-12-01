@@ -22,6 +22,7 @@
 #include <QButtonGroup>
 #include <QTimer>
 #include <QVector>
+#include <QMap>
 
 class MainWindow:public QMainWindow{
     Q_OBJECT
@@ -76,7 +77,8 @@ private:
     QTableWidget *faultTable_=nullptr,*limitTable_=nullptr,*faultHistoryTable_=nullptr;
     QLabel *faultCodeValueLabel_=nullptr,*systemStateValueLabel_=nullptr;
     QLabel *limitCountValueLabel_=nullptr,*faultHistoryCountLabel_=nullptr;
-    QVector<QLabel*> faultCodeCards_,limitBitCards_;
+    QVector<QLabel*> faultCodeCards_,faultCodeCountLabels_,limitBitCards_;
+    QMap<int, quint64> faultOccurrenceCounts_;
     bool hasRecordedErrorCode_=false;
     int lastRecordedErrorCode_=0;
     QPlainTextEdit *logView_=nullptr;
