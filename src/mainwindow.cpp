@@ -139,6 +139,15 @@ static QFrame *panel(const QString &title, QWidget *content, QWidget *parent = n
 MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
 {
     setWindowTitle("新能源汽车驱动电机调试软件");resize(1500,920);setMinimumSize(1100,720);
+    // Fault occurrence counts are retained locally across application restarts.
+    QSettings faultSettings("JYFFF96", "MotorDebuggingSoftware");
+    faultSettings.beginGroup("FaultOccurrenceCounts");
+    for (const QString &key : faultSettings.childKeys()) {
+        bool ok = false;
+        const int code = key.toInt(&ok);
+        if (ok) faultOccurrenceCounts_[code] = faultSettings.value(key).toULongLong();
+    }
+    faultSettings.endGroup();
     auto *root=new QWidget;setCentralWidget(root);auto *outer=new QHBoxLayout(root);outer->setContentsMargins(0,0,0,0);outer->setSpacing(0);
     // Left navigation: brand, adapter status, grouped pages and footer.
     auto *side = new QWidget;
@@ -782,15 +791,21 @@ QWidget *MainWindow::buildFaultPage()
         const int code = codes[i];
         auto *card = new QFrame;
         card->setObjectName("faultCodeCard");
-        card->setMinimumHeight(34);
+        card->setFixedHeight(36);
         card->setStyleSheet("QFrame#faultCodeCard{background:#101827;border:1px solid #223148;border-radius:6px;}");
         auto *row = new QHBoxLayout(card);
-        row->setContentsMargins(9, 5, 9, 5);
+        row->setContentsMargins(8, 3, 8, 3);
         auto *label = new QLabel(QString("0x%1   %2").arg(code, 2, 16, QChar('0')).toUpper().arg(MotorProtocol::faultName(code)));
         label->setObjectName("faultCodeCardLabel");
         label->setStyleSheet("color:#8fa6c5;font-size:8pt;background:transparent;border:0;");
         row->addWidget(label, 1);
+        auto *countLabel = new QLabel("0 次");
+        countLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        countLabel->setMinimumWidth(42);
+        countLabel->setStyleSheet("color:#617895;font-size:7.5pt;background:transparent;border:0;");
+        row->addWidget(countLabel, 0);
         faultCodeCards_.append(label);
+        faultCodeCountLabels_.append(countLabel);
         faultGridLayout->addWidget(card, i / 5, i % 5);
     }
     root->addWidget(panel("故障代码表 · Status1 / Byte7", faultGrid), 5);
@@ -811,10 +826,10 @@ QWidget *MainWindow::buildFaultPage()
     for (int i = 0; i < 13; ++i) {
         auto *card = new QFrame;
         card->setObjectName("limitBitCard");
-        card->setMinimumHeight(32);
+        card->setFixedHeight(36);
         card->setStyleSheet("QFrame#limitBitCard{background:#101827;border:1px solid #223148;border-radius:6px;}");
         auto *row = new QHBoxLayout(card);
-        row->setContentsMargins(8, 4, 8, 4);
+        row->setContentsMargins(8, 3, 8, 3);
         auto *label = new QLabel(QString("Bit%1   %2   ·   --").arg(48 + i).arg(limitNames[i]));
         label->setObjectName("limitBitCardLabel");
         label->setStyleSheet("color:#8fa6c5;font-size:8pt;background:transparent;border:0;");
@@ -843,7 +858,7 @@ QWidget *MainWindow::buildFaultPage()
     lower->addWidget(panel("故障变化记录 · ErrorCode 跳变", historyContent), 1);
     root->addLayout(lower, 3);
 
-    auto *hint = new QLabel("故障代码来自 Status1 Byte7；系统状态来自 Status1 Bit3-Bit4；限功率/保护状态来自 Status2 Bit48-Bit60。变化记录在收到首帧 Status1 后建立基线，仅记录后续故障代码变化，最多保留 100 条。");
+    auto *hint = new QLabel("故障代码来自 Status1 Byte7；右侧次数为各故障码累计发生次数，同一故障持续上报不会重复计数，数据保存在本机；系统状态来自 Status1 Bit3-Bit4；限功率/保护状态来自 Status2 Bit48-Bit60。变化记录最多保留 100 条。");
     hint->setWordWrap(true);
     hint->setStyleSheet("color:#7188a8;font-size:8pt;padding:2px 4px;");
     root->addWidget(hint);
@@ -1077,9 +1092,25 @@ void MainWindow::onFrames(const QVector<CanFrame>&frames)
                 if (!wasStatus1) {
                     hasRecordedErrorCode_ = true;
                     lastRecordedErrorCode_ = state_.errorCode;
+                    if (state_.errorCode != 0) {
+                        const quint64 count = ++faultOccurrenceCounts_[state_.errorCode];
+                        QSettings settings("JYFFF96", "MotorDebuggingSoftware");
+                        settings.beginGroup("FaultOccurrenceCounts");
+                        settings.setValue(QString::number(state_.errorCode), QVariant::fromValue<qulonglong>(count));
+                        settings.endGroup();
+                        settings.sync();
+                    }
                 } else if (hasRecordedErrorCode_ && state_.errorCode != lastRecordedErrorCode_) {
                     const int oldCode = lastRecordedErrorCode_;
                     const int newCode = state_.errorCode;
+                    if (newCode != 0) {
+                        const quint64 count = ++faultOccurrenceCounts_[newCode];
+                        QSettings settings("JYFFF96", "MotorDebuggingSoftware");
+                        settings.beginGroup("FaultOccurrenceCounts");
+                        settings.setValue(QString::number(newCode), QVariant::fromValue<qulonglong>(count));
+                        settings.endGroup();
+                        settings.sync();
+                    }
                     if (faultHistoryTable_) {
                         const int row = faultHistoryTable_->rowCount();
                         faultHistoryTable_->insertRow(row);
@@ -1219,6 +1250,8 @@ void MainWindow::updateDashboard()
         const bool normal = state_.hasStatus1 && state_.errorCode == 0 && code == 0;
         label->setText(QString("0x%1   %2%3").arg(code, 2, 16, QChar('0')).toUpper()
             .arg(MotorProtocol::faultName(code)).arg(active ? "   · 当前故障" : normal ? "   · 正常" : ""));
+        if (i < faultCodeCountLabels_.size() && faultCodeCountLabels_[i])
+            faultCodeCountLabels_[i]->setText(QString("%1 次").arg(faultOccurrenceCounts_.value(code, 0)));
         if (auto *card = qobject_cast<QFrame*>(label->parentWidget())) {
             card->setStyleSheet(active
                 ? "QFrame#faultCodeCard{background:#321c24;border:1px solid #a94d5b;border-radius:6px;}"
