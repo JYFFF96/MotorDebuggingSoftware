@@ -285,7 +285,7 @@ void MainWindow::applyStyle()
     QLineEdit,QSpinBox,QComboBox,QPlainTextEdit{background:#0b1220;border:1px solid #26364c;border-radius:4px;padding:6px;color:#dce7f8;selection-background-color:#1b7895}
     QTableWidget{background:#0d1522;alternate-background-color:#111c2c;gridline-color:#1e2b3e;border:1px solid #1d2a3d}
     QHeaderView::section{background:#172235;color:#8fa6c4;border:0;padding:7px}
-    QCheckBox{spacing:7px;color:#a9bdd8}
+    QCheckBox{spacing:7px;color:#a9bdd8} QCheckBox#toggleSwitch{spacing:9px;padding:3px 4px;} QCheckBox#toggleSwitch::indicator{width:38px;height:20px;border-radius:10px;background:#263449;border:1px solid #3b4c65;} QCheckBox#toggleSwitch::indicator:checked{background:#267f98;border:1px solid #58c8df;} QPushButton#modeButton{padding:7px 12px;border:1px solid #26364b;border-radius:7px;background:#111a29;color:#91a6c2;} QPushButton#modeButton:checked{background:#173849;border:1px solid #329bb4;color:#55c9e3;font-weight:700;} QFrame#bitCell{border:1px solid #25354a;border-radius:6px;background:#101827;} QLabel#bitValue{color:#65cce5;font-weight:700;} QLabel#commandFieldTitle{font-weight:700;color:#e2eaf6;} QLabel#commandCurrent{color:#59c7df;font-weight:700;} QLineEdit#rawCanData{font-family:Consolas,monospace;font-size:18px;font-weight:700;letter-spacing:2px;color:#5bcbe4;padding:10px;border:1px solid #2b3b52;border-radius:8px;background:#0b1320;}
     QTabWidget::pane{border:1px solid #24354b}
     QScrollBar:vertical{background:#0b1220;width:10px}
     QScrollBar::handle:vertical{background:#2b3d55;border-radius:4px}
@@ -612,41 +612,78 @@ QWidget *MainWindow::buildCanPage()
     frameTable_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     monitorLayout->addWidget(frameTable_,1);
     v->addWidget(panel("CAN 报文监视 · Intel 小端 · 8 Bytes",monitorContent),3);
-    auto *form=new QGridLayout;rawId_=new QLineEdit("201");rawData_=new QLineEdit("00 00 00 00 00 00 00 00");form->addWidget(new QLabel("帧 ID (HEX)"),0,0);form->addWidget(rawId_,0,1);form->addWidget(new QLabel("数据（最多 8 字节）"),0,2);form->addWidget(rawData_,0,3);auto *sendRaw=new QPushButton("发送原始报文");form->addWidget(sendRaw,0,4);connect(sendRaw,&QPushButton::clicked,this,&MainWindow::sendRawFrame);
-    torque_=new QDoubleSpinBox;torque_->setRange(-1000.0,1000.0);torque_->setDecimals(1);torque_->setSingleStep(0.1);torque_->setSuffix(" N·m");
-    speed_=new QSpinBox;speed_->setRange(-30000,30000);speed_->setSuffix(" rpm");
-    position_=new QSpinBox;position_->setRange(-32768,32767);
-    driveMode_=new QComboBox;driveMode_->addItems({"扭矩控制","速度控制","位置控制"});
-    enableCommand_=new QCheckBox("使能位（风险操作）");locateCommand_=new QCheckBox("定位指令");
-    form->addWidget(new QLabel("驱动模式"),1,0);form->addWidget(driveMode_,1,1);
-    form->addWidget(new QLabel("转矩指令"),1,2);form->addWidget(torque_,1,3);
-    form->addWidget(new QLabel("转速指令"),2,0);form->addWidget(speed_,2,1);
-    form->addWidget(new QLabel("位置指令"),2,2);form->addWidget(position_,2,3);
-    form->addWidget(enableCommand_,3,0,1,2);form->addWidget(locateCommand_,3,2);
-    auto *send=new QPushButton("发送一次 VCU1_Command");send->setObjectName("primaryButton");
-    form->addWidget(send,3,3,1,2);connect(send,&QPushButton::clicked,this,&MainWindow::sendCommand);
-    commandPreview_=new QLabel;commandPreview_->setObjectName("muted");form->addWidget(commandPreview_,4,0,1,5);
+    auto *commandRoot=new QWidget;
+    auto *rootLayout=new QVBoxLayout(commandRoot);rootLayout->setContentsMargins(0,0,0,0);rootLayout->setSpacing(10);
+    auto *sendRow=new QHBoxLayout;
+    rawId_=new QLineEdit("201");rawId_->setMaximumWidth(110);
+    sendPeriod_=new QSpinBox;sendPeriod_->setRange(1,60000);sendPeriod_->setValue(20);sendPeriod_->setSuffix(" ms");sendPeriod_->setMaximumWidth(145);
+    sendCount_=new QSpinBox;sendCount_->setRange(0,1000000);sendCount_->setValue(0);sendCount_->setMaximumWidth(145);
+    periodicSend_=new QCheckBox("周期发送");periodicSend_->setObjectName("toggleSwitch");
+    auto *sendOnce=new QPushButton("发送报文");sendOnce->setObjectName("primaryButton");
+    sentCountLabel_=new QLabel("已发送 0 次");sentCountLabel_->setObjectName("muted");
+    sendRow->addWidget(new QLabel("帧 ID 0x"));sendRow->addWidget(rawId_);sendRow->addSpacing(8);
+    sendRow->addWidget(new QLabel("发送周期"));sendRow->addWidget(sendPeriod_);sendRow->addSpacing(8);
+    sendRow->addWidget(new QLabel("发送次数"));sendRow->addWidget(sendCount_);sendRow->addWidget(new QLabel("次  0 = 不限"));
+    sendRow->addWidget(periodicSend_);sendRow->addStretch(1);sendRow->addWidget(sentCountLabel_);sendRow->addWidget(sendOnce);
+    rootLayout->addLayout(sendRow);
+    auto *body=new QHBoxLayout;body->setSpacing(18);
+    auto *left=new QWidget;auto *leftLayout=new QVBoxLayout(left);leftLayout->setContentsMargins(0,0,0,0);leftLayout->setSpacing(10);
+    auto *flagsRow=new QHBoxLayout;
+    enableCommand_=new QCheckBox("使能 Bit0");enableCommand_->setObjectName("toggleSwitch");
+    driveMode_=new QComboBox;driveMode_->addItems({"扭矩控制","速度控制","位置控制"});driveMode_->setVisible(false);
+    driveModeButtons_=new QButtonGroup(this);driveModeButtons_->setExclusive(true);
+    auto *modeBox=new QWidget;auto *modeLayout=new QHBoxLayout(modeBox);modeLayout->setContentsMargins(0,0,0,0);modeLayout->setSpacing(4);
+    const QStringList modeNames={"0 扭矩控制","1 速度控制","2 位置控制"};
+    for(int i=0;i<modeNames.size();++i){auto *b=new QPushButton(modeNames[i]);b->setCheckable(true);b->setObjectName("modeButton");driveModeButtons_->addButton(b,i);modeLayout->addWidget(b);}
+    locateCommand_=new QCheckBox("定位 Bit3");locateCommand_->setObjectName("toggleSwitch");
+    flagsRow->addWidget(enableCommand_);flagsRow->addWidget(modeBox);flagsRow->addWidget(locateCommand_);flagsRow->addStretch(1);leftLayout->addLayout(flagsRow);
+    auto *bitsRow=new QHBoxLayout;bitsRow->setSpacing(5);
+    for(int bit=7;bit>=0;--bit){auto *cell=new QFrame;cell->setObjectName("bitCell");auto *cl=new QVBoxLayout(cell);cl->setContentsMargins(7,4,7,4);cl->setSpacing(0);auto *name=new QLabel(QString("B%1").arg(bit));name->setObjectName("muted");auto *value=new QLabel("0");value->setAlignment(Qt::AlignCenter);value->setObjectName("bitValue");cl->addWidget(name);cl->addWidget(value);commandBitLabels_[bit]=value;bitsRow->addWidget(cell);}
+    leftLayout->addLayout(bitsRow);
+    torque_=new QDoubleSpinBox;torque_->setRange(-1000.0,1000.0);torque_->setDecimals(1);torque_->setSingleStep(0.1);torque_->setSuffix(" N·m");torque_->setMinimumWidth(130);
+    torqueSlider_=new QSlider(Qt::Horizontal);torqueSlider_->setRange(0,20000);torqueSlider_->setValue(10000);
+    speed_=new QSpinBox;speed_->setRange(-30000,30000);speed_->setSuffix(" rpm");speed_->setMinimumWidth(130);
+    speedSlider_=new QSlider(Qt::Horizontal);speedSlider_->setRange(0,60000);speedSlider_->setValue(31200);
+    position_=new QSpinBox;position_->setRange(-32768,32767);position_->setSuffix(" cnt");position_->setMinimumWidth(130);
+    positionSlider_=new QSlider(Qt::Horizontal);positionSlider_->setRange(0,65535);positionSlider_->setValue(32768);
+    auto addValueRow=[&](const QString &title,const QString &scale,QSlider *slider,QWidget *spin,const QString &initial){
+        auto *wrap=new QWidget;auto *vl=new QVBoxLayout(wrap);vl->setContentsMargins(0,5,0,5);vl->setSpacing(5);
+        auto *head=new QHBoxLayout;auto *name=new QLabel(title);name->setObjectName("commandFieldTitle");auto *detail=new QLabel(scale);detail->setObjectName("muted");auto *current=new QLabel(initial);current->setObjectName("commandCurrent");
+        head->addWidget(name);head->addWidget(detail);head->addStretch(1);head->addWidget(current);
+        auto *controls=new QHBoxLayout;controls->addWidget(slider,1);controls->addWidget(spin);vl->addLayout(head);vl->addLayout(controls);leftLayout->addWidget(wrap);return current;
+    };
+    torqueCurrent_=addValueRow("转矩指令 TorqueCmd","B1–2 · 0.1 N·m/bit · 偏移 -1000",torqueSlider_,torque_,"0.0 N·m");
+    speedCurrent_=addValueRow("转速指令 SpeedCmd","B3–4 · 1 rpm/bit · 偏移 -30000",speedSlider_,speed_,"1200 rpm");
+    positionCurrent_=addValueRow("位置指令 PosCmd","B5–6 · 1 cnt/bit · 偏移 -32768",positionSlider_,position_,"0 cnt");
+    leftLayout->addStretch(1);
+    auto *right=new QWidget;auto *rightLayout=new QVBoxLayout(right);rightLayout->setContentsMargins(0,0,0,0);rightLayout->setSpacing(8);
+    auto *dataHead=new QHBoxLayout;dataHead->addWidget(new QLabel("报文数据 DATA · 可编辑（8 Bytes / 十六进制）"));dataHead->addStretch(1);
+    commandPreview_=new QLabel("参数修改自动换算");commandPreview_->setObjectName("muted");dataHead->addWidget(commandPreview_);rightLayout->addLayout(dataHead);
+    rawData_=new QLineEdit("03 10 27 E0 79 00 80 00");rawData_->setObjectName("rawCanData");rawData_->setPlaceholderText("例如：03 10 27 E0 79 00 80 00");rightLayout->addWidget(rawData_);
+    commandDecodeTable_=new QTableWidget(5,4);commandDecodeTable_->setHorizontalHeaderLabels({"字节","字段","原始值","物理值"});
+    commandDecodeTable_->horizontalHeader()->setSectionResizeMode(3,QHeaderView::Stretch);commandDecodeTable_->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
+    commandDecodeTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);commandDecodeTable_->setSelectionMode(QAbstractItemView::NoSelection);commandDecodeTable_->verticalHeader()->setVisible(false);commandDecodeTable_->setMaximumHeight(255);rightLayout->addWidget(commandDecodeTable_);
+    auto *note=new QLabel("编辑 DATA 后按回车，即按 VCU1_Command 协议反向解析左侧参数；发送时使用当前 DATA。");note->setObjectName("muted");note->setWordWrap(true);rightLayout->addWidget(note);rightLayout->addStretch(1);
+    body->addWidget(left,5);body->addWidget(right,5);rootLayout->addLayout(body,1);v->addWidget(panel("报文发送 · 双向编辑",commandRoot),1);
     auto updateFromParameters=[this](){if(!syncingCommandFields_)syncCommandDataFromParameters();};
-    connect(torque_,qOverload<double>(&QDoubleSpinBox::valueChanged),this,[updateFromParameters](double){updateFromParameters();});
-    connect(speed_,qOverload<int>(&QSpinBox::valueChanged),this,[updateFromParameters](int){updateFromParameters();});
-    connect(position_,qOverload<int>(&QSpinBox::valueChanged),this,[updateFromParameters](int){updateFromParameters();});
-    connect(driveMode_,qOverload<int>(&QComboBox::currentIndexChanged),this,[updateFromParameters](int){updateFromParameters();});
+    connect(torque_,qOverload<double>(&QDoubleSpinBox::valueChanged),this,[this,updateFromParameters](double value){QSignalBlocker b(torqueSlider_);torqueSlider_->setValue(qRound((value+1000.0)*10.0));updateFromParameters();});
+    connect(torqueSlider_,&QSlider::valueChanged,this,[this](int value){if(syncingCommandFields_)return;QSignalBlocker b(torque_);torque_->setValue(value/10.0-1000.0);syncCommandDataFromParameters();});
+    connect(speed_,qOverload<int>(&QSpinBox::valueChanged),this,[this,updateFromParameters](int value){QSignalBlocker b(speedSlider_);speedSlider_->setValue(value+30000);updateFromParameters();});
+    connect(speedSlider_,&QSlider::valueChanged,this,[this](int value){if(syncingCommandFields_)return;QSignalBlocker b(speed_);speed_->setValue(value-30000);syncCommandDataFromParameters();});
+    connect(position_,qOverload<int>(&QSpinBox::valueChanged),this,[this,updateFromParameters](int value){QSignalBlocker b(positionSlider_);positionSlider_->setValue(value+32768);updateFromParameters();});
+    connect(positionSlider_,&QSlider::valueChanged,this,[this](int value){if(syncingCommandFields_)return;QSignalBlocker b(position_);position_->setValue(value-32768);syncCommandDataFromParameters();});
+    connect(driveModeButtons_,qOverload<int>(&QButtonGroup::idClicked),this,[this](int id){driveMode_->setCurrentIndex(id);syncCommandDataFromParameters();});
+    connect(driveMode_,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int id){if(driveModeButtons_&&driveModeButtons_->button(id))driveModeButtons_->button(id)->setChecked(true);if(!syncingCommandFields_)syncCommandDataFromParameters();});
     connect(enableCommand_,&QCheckBox::toggled,this,[updateFromParameters](bool){updateFromParameters();});
     connect(locateCommand_,&QCheckBox::toggled,this,[updateFromParameters](bool){updateFromParameters();});
-    connect(rawData_,&QLineEdit::editingFinished,this,[this](){
-        QString error;
-        if(!syncCommandParametersFromData(&error))commandPreview_->setText("DATA 未同步："+error);
-    });
-    connect(rawId_,&QLineEdit::editingFinished,this,[this](){
-        const QString id=rawId_->text().trimmed();
-        if(id.compare("201",Qt::CaseInsensitive)==0||id.compare("0x201",Qt::CaseInsensitive)==0){
-            QString error;
-            if(!syncCommandParametersFromData(&error))commandPreview_->setText("DATA 未同步："+error);
-        }else commandPreview_->setText("当前 ID 非 0x201，参数区不参与解析");
-    });
-    syncCommandDataFromParameters();
-    auto *w=new QWidget;w->setLayout(form);v->addWidget(panel("报文发送 · 参数化指令",w),1);
-    logView_=new QPlainTextEdit;logView_->setReadOnly(true);logView_->setMaximumBlockCount(200);v->addWidget(panel("操作日志",logView_),1);return p;
+    connect(rawData_,&QLineEdit::editingFinished,this,[this](){QString error;if(!syncCommandParametersFromData(&error))commandPreview_->setText("DATA 未同步："+error);});
+    connect(rawId_,&QLineEdit::editingFinished,this,[this](){const QString id=rawId_->text().trimmed();if(id.compare("201",Qt::CaseInsensitive)==0||id.compare("0x201",Qt::CaseInsensitive)==0){QString error;if(!syncCommandParametersFromData(&error))commandPreview_->setText("DATA 未同步："+error);}else commandPreview_->setText("当前 ID 非 0x201，参数区不参与解析");});
+    connect(sendOnce,&QPushButton::clicked,this,&MainWindow::sendCommand);
+    connect(periodicSend_,&QCheckBox::toggled,this,&MainWindow::togglePeriodicSend);
+    connect(&commandTimer_,&QTimer::timeout,this,&MainWindow::sendPeriodicCommand);
+    syncCommandParametersFromData();
+    logView_=new QPlainTextEdit;logView_->setReadOnly(true);logView_->setMaximumBlockCount(200);v->addWidget(panel("操作日志",logView_),1);
+    return p;
 }
 QWidget *MainWindow::buildFaultPage()
 {
@@ -997,55 +1034,28 @@ void MainWindow::syncCommandDataFromParameters()
 {
     if(syncingCommandFields_||!rawData_||!rawId_)return;
     const QString id=rawId_->text().trimmed();
-    if(id.compare("201",Qt::CaseInsensitive)!=0&&id.compare("0x201",Qt::CaseInsensitive)!=0){
-        if(commandPreview_)commandPreview_->setText("当前 ID 非 0x201，参数变化不会覆盖原始 DATA");
-        return;
-    }
-    MotorCommand command;
-    command.enable=enableCommand_->isChecked();
-    command.driveMode=quint8(driveMode_->currentIndex());
-    command.locate=locateCommand_->isChecked();
-    command.torqueNm=torque_->value();
-    command.speedRpm=qint16(speed_->value());
-    command.position=qint16(position_->value());
-    const CanFrame frame=MotorProtocol::buildCommand(command,nodeId_);
-    QStringList bytes;
-    for(int i=0;i<frame.data.size();++i)
-        bytes<<QString("%1").arg(quint8(frame.data[i]),2,16,QChar('0')).toUpper();
-    syncingCommandFields_=true;
-    rawData_->setText(bytes.join(' '));
-    syncingCommandFields_=false;
-    if(commandPreview_)commandPreview_->setText("参数已同步至 DATA（Intel 小端）："+bytes.join(' '));
+    if(id.compare("201",Qt::CaseInsensitive)!=0&&id.compare("0x201",Qt::CaseInsensitive)!=0){if(commandPreview_)commandPreview_->setText("当前 ID 非 0x201，参数变化不会覆盖原始 DATA");return;}
+    MotorCommand command;command.enable=enableCommand_->isChecked();command.driveMode=quint8(driveMode_->currentIndex());command.locate=locateCommand_->isChecked();
+    command.torqueNm=torque_->value();command.speedRpm=qint16(speed_->value());command.position=qint16(position_->value());
+    const CanFrame frame=MotorProtocol::buildCommand(command,nodeId_);QStringList bytes;
+    for(int i=0;i<frame.data.size();++i)bytes<<QString("%1").arg(quint8(frame.data[i]),2,16,QChar('0')).toUpper();
+    syncingCommandFields_=true;rawData_->setText(bytes.join(' '));syncingCommandFields_=false;
+    if(torqueCurrent_)torqueCurrent_->setText(QString("%1 N·m").arg(torque_->value(),0,'f',1));
+    if(speedCurrent_)speedCurrent_->setText(QString("%1 rpm").arg(speed_->value()));
+    if(positionCurrent_)positionCurrent_->setText(QString("%1 cnt").arg(position_->value()));
+    refreshCommandDecodeTable();if(commandPreview_)commandPreview_->setText("参数修改已换算为 DATA（Intel 小端）");
 }
 bool MainWindow::syncCommandParametersFromData(QString *error)
 {
     if(syncingCommandFields_)return true;
     const QString id=rawId_?rawId_->text().trimmed():QString();
-    if(id.compare("201",Qt::CaseInsensitive)!=0&&id.compare("0x201",Qt::CaseInsensitive)!=0){
-        if(error)*error="当前帧 ID 不是 0x201";
-        return false;
-    }
+    if(id.compare("201",Qt::CaseInsensitive)!=0&&id.compare("0x201",Qt::CaseInsensitive)!=0){if(error)*error="当前帧 ID 不是 0x201";return false;}
     const QStringList parts=rawData_->text().split(QRegularExpression("[\\s,;]+"),Qt::SkipEmptyParts);
-    if(parts.size()!=8){
-        if(error)*error="VCU1_Command 必须恰好包含 8 个十六进制字节";
-        return false;
-    }
+    if(parts.size()!=8){if(error)*error="VCU1_Command 必须恰好包含 8 个十六进制字节";return false;}
     QByteArray data;
-    for(const QString &part:parts){
-        bool ok=false;
-        const int value=part.toInt(&ok,16);
-        if(!ok||value<0||value>255||part.size()>2){
-            if(error)*error=QString("无效的十六进制字节：%1").arg(part);
-            return false;
-        }
-        data.append(char(value));
-    }
-    const quint8 flags=quint8(data[0]);
-    const int mode=(flags>>1)&0x03;
-    if(mode>2){
-        if(error)*error="Byte0 的驱动模式值为 3，协议未定义，参数未更新";
-        return false;
-    }
+    for(const QString &part:parts){bool ok=false;const int value=part.toInt(&ok,16);if(!ok||value<0||value>255||part.size()>2){if(error)*error=QString("无效的十六进制字节：%1").arg(part);return false;}data.append(char(value));}
+    const quint8 flags=quint8(data[0]);const int mode=(flags>>1)&0x03;
+    if(mode>2){if(error)*error="Byte0 的驱动模式值为 3，协议未定义，参数未更新";return false;}
     const double torque=MotorProtocol::readU16LE(data,1)*0.1-1000.0;
     const int speed=int(MotorProtocol::readU16LE(data,3))-30000;
     const int position=int(MotorProtocol::readU16LE(data,5))-32768;
@@ -1053,27 +1063,64 @@ bool MainWindow::syncCommandParametersFromData(QString *error)
     {
         const QSignalBlocker b0(enableCommand_),b1(locateCommand_),b2(driveMode_);
         const QSignalBlocker b3(torque_),b4(speed_),b5(position_);
-        enableCommand_->setChecked(flags&0x01);
-        driveMode_->setCurrentIndex(mode);
-        locateCommand_->setChecked(flags&0x08);
-        torque_->setValue(torque);
-        speed_->setValue(speed);
-        position_->setValue(position);
+        const QSignalBlocker b6(torqueSlider_),b7(speedSlider_),b8(positionSlider_);
+        enableCommand_->setChecked(flags&0x01);driveMode_->setCurrentIndex(mode);locateCommand_->setChecked(flags&0x08);
+        torque_->setValue(torque);speed_->setValue(speed);position_->setValue(position);
+        torqueSlider_->setValue(MotorProtocol::readU16LE(data,1));speedSlider_->setValue(MotorProtocol::readU16LE(data,3));positionSlider_->setValue(MotorProtocol::readU16LE(data,5));
+        if(driveModeButtons_&&driveModeButtons_->button(mode))driveModeButtons_->button(mode)->setChecked(true);
     }
     syncingCommandFields_=false;
-    if(commandPreview_)commandPreview_->setText(QString("DATA 已解析并同步参数：转矩 %1 N·m · 转速 %2 rpm · 位置 %3")
-        .arg(torque,0,'f',1).arg(speed).arg(position));
+    if(torqueCurrent_)torqueCurrent_->setText(QString("%1 N·m").arg(torque,0,'f',1));
+    if(speedCurrent_)speedCurrent_->setText(QString("%1 rpm").arg(speed));
+    if(positionCurrent_)positionCurrent_->setText(QString("%1 cnt").arg(position));
+    refreshCommandDecodeTable();
+    if(commandPreview_)commandPreview_->setText(QString("DATA 已反向解析：转矩 %1 N·m · 转速 %2 rpm · 位置 %3 cnt").arg(torque,0,'f',1).arg(speed).arg(position));
     return true;
 }
-void MainWindow::sendCommand()
+void MainWindow::refreshCommandDecodeTable()
 {
-    if(!adapter_.isConnected()){QMessageBox::warning(this,"发送失败","请先连接 CAN 设备。");return;}
-    MotorCommand c;c.enable=enableCommand_->isChecked();c.driveMode=quint8(driveMode_->currentIndex());c.locate=locateCommand_->isChecked();c.torqueNm=torque_->value();c.speedRpm=qint16(speed_->value());c.position=qint16(position_->value());
-    const CanFrame f=MotorProtocol::buildCommand(c,nodeId_);QString data;for(int i=0;i<8;++i){if(i)data+=' ';data+=QString("%1").arg(quint8(f.data[i]),2,16,QChar('0')).toUpper();}
-    const QString prompt=QString("即将发送电机控制指令：\nID: 0x%1\nDATA: %2\n使能：%3\n模式：%4\n转矩：%5 Nm\n转速：%6 rpm\n位置：%7\n\n请确认电机已固定、急停可用且周边安全。是否继续？")
-        .arg(f.id,3,16,QChar('0')).arg(data).arg(c.enable?"是":"否").arg(driveMode_->currentText()).arg(c.torqueNm).arg(c.speedRpm).arg(c.position);
-    if(QMessageBox::warning(this,"高风险操作确认",prompt,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
-    QString err;if(!adapter_.sendFrame(f,&err)){QMessageBox::warning(this,"发送失败",err);return;}addFrameRow(f,true);appendLog("已发送 VCU1_Command: "+data);
+    if(!commandDecodeTable_||!rawData_)return;
+    const QStringList parts=rawData_->text().split(QRegularExpression("[\\s,;]+"),Qt::SkipEmptyParts);if(parts.size()!=8)return;
+    QByteArray d;for(const QString &part:parts){bool ok=false;int n=part.toInt(&ok,16);if(!ok||n<0||n>255||part.size()>2)return;d.append(char(n));}
+    const quint8 flags=quint8(d[0]);const quint16 tr=MotorProtocol::readU16LE(d,1),sp=MotorProtocol::readU16LE(d,3),ps=MotorProtocol::readU16LE(d,5);
+    const QString rows[5][4]={
+        {"Byte0","控制位",QString("0x%1").arg(flags,2,16,QChar('0')).toUpper(),QString("使能=%1 · 模式=%2 · 定位=%3 · 预留=%4").arg(flags&1).arg((flags>>1)&3).arg((flags>>3)&1).arg((flags>>4)&15)},
+        {"Byte1-2","TorqueCmd",QString("0x%1").arg(tr,4,16,QChar('0')).toUpper(),QString("%1 N·m（原始值 %2）").arg(tr*0.1-1000.0,0,'f',1).arg(tr)},
+        {"Byte3-4","SpeedCmd",QString("0x%1").arg(sp,4,16,QChar('0')).toUpper(),QString("%1 rpm（原始值 %2）").arg(int(sp)-30000).arg(sp)},
+        {"Byte5-6","PosCmd",QString("0x%1").arg(ps,4,16,QChar('0')).toUpper(),QString("%1 cnt（原始值 %2）").arg(int(ps)-32768).arg(ps)},
+        {"Byte7","预留",QString("0x%1").arg(quint8(d[7]),2,16,QChar('0')).toUpper(),"置 00H"}
+    };
+    for(int row=0;row<5;++row)for(int col=0;col<4;++col){auto *item=commandDecodeTable_->item(row,col);if(!item){item=new QTableWidgetItem;commandDecodeTable_->setItem(row,col,item);}item->setText(rows[row][col]);}
+    for(int bit=0;bit<8;++bit)if(commandBitLabels_[bit])commandBitLabels_[bit]->setText(QString::number((flags>>bit)&1));
+}
+void MainWindow::sendCommand(){sendCurrentCommand(true);}
+bool MainWindow::sendCurrentCommand(bool confirm)
+{
+    if(!adapter_.isConnected()){if(confirm)QMessageBox::warning(this,"发送失败","请先连接 CAN 设备。");return false;}
+    QString error;if(!syncCommandParametersFromData(&error)){if(confirm)QMessageBox::warning(this,"DATA 格式错误",error);return false;}
+    bool ok=false;const quint32 id=rawId_->text().trimmed().toUInt(&ok,16);
+    if(!ok||id>0x7ff){if(confirm)QMessageBox::warning(this,"帧 ID 错误","请输入 0x000～0x7FF 范围内的标准 CAN ID。");return false;}
+    const QStringList parts=rawData_->text().split(QRegularExpression("[\\s,;]+"),Qt::SkipEmptyParts);CanFrame frame;frame.id=id;
+    for(const QString &part:parts){bool parsed=false;const int value=part.toInt(&parsed,16);if(!parsed||value<0||value>255||part.size()>2)return false;frame.data.append(char(value));}
+    if(confirm){const QString prompt=QString("即将发送电机控制指令：\nID: 0x%1\nDATA: %2\n使能：%3\n模式：%4\n转矩：%5 N·m\n转速：%6 rpm\n位置：%7 cnt\n\n请确认电机已固定、急停可用且周边安全。是否继续？").arg(frame.id,3,16,QChar('0')).arg(rawData_->text()).arg(enableCommand_->isChecked()?"是":"否").arg(driveMode_->currentText()).arg(torque_->value(),0,'f',1).arg(speed_->value()).arg(position_->value());
+        if(QMessageBox::warning(this,"高风险操作确认",prompt,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return false;}
+    QString err;if(!adapter_.sendFrame(frame,&err)){if(confirm)QMessageBox::warning(this,"发送失败",err);return false;}
+    addFrameRow(frame,true);++totalCommandSent_;if(sentCountLabel_)sentCountLabel_->setText(QString("已发送 %1 次").arg(totalCommandSent_));appendLog("已发送 VCU1_Command: "+rawData_->text());return true;
+}
+void MainWindow::togglePeriodicSend(bool enabled)
+{
+    if(!enabled){commandTimer_.stop();appendLog("已停止周期发送");return;}
+    if(!adapter_.isConnected()){QSignalBlocker blocker(periodicSend_);periodicSend_->setChecked(false);QMessageBox::warning(this,"无法启动周期发送","请先连接 CAN 设备。");return;}
+    QString error;if(!syncCommandParametersFromData(&error)){QSignalBlocker blocker(periodicSend_);periodicSend_->setChecked(false);QMessageBox::warning(this,"DATA 格式错误",error);return;}
+    const QString prompt=QString("即将开始周期发送 VCU1_Command：\n周期：%1 ms\n次数：%2（0 表示不限）\nDATA：%3\n\n电机控制指令可能导致电机运动，请确认机械固定、急停可用且周边安全。是否继续？").arg(sendPeriod_->value()).arg(sendCount_->value()).arg(rawData_->text());
+    if(QMessageBox::warning(this,"周期发送安全确认",prompt,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes){QSignalBlocker blocker(periodicSend_);periodicSend_->setChecked(false);return;}
+    periodicSent_=0;commandTimer_.start(sendPeriod_->value());appendLog(QString("开始周期发送，周期 %1 ms，次数 %2").arg(sendPeriod_->value()).arg(sendCount_->value()));
+}
+void MainWindow::sendPeriodicCommand()
+{
+    if(!periodicSend_||!periodicSend_->isChecked()){commandTimer_.stop();return;}
+    if(!sendCurrentCommand(false)){commandTimer_.stop();QSignalBlocker blocker(periodicSend_);periodicSend_->setChecked(false);appendLog("周期发送中断：发送失败");return;}
+    ++periodicSent_;if(sendCount_->value()>0&&periodicSent_>=sendCount_->value()){commandTimer_.stop();QSignalBlocker blocker(periodicSend_);periodicSend_->setChecked(false);appendLog("周期发送完成");}
 }
 void MainWindow::sendRawFrame()
 {
