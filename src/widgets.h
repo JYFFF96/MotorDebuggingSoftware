@@ -12,11 +12,13 @@ public:
     explicit GaugeWidget(const QString &title,const QString &unit,double min,double max,QWidget *parent=nullptr);
     void setValue(double value);
     void setRange(double min,double max);
+    void setDirectional(bool directional);
 protected:
     void paintEvent(QPaintEvent *event) override;
 private:
     QString title_,unit_;
     double min_=0,max_=100,value_=0;
+    bool directional_=false;
 };
 
 struct WaveStats {
