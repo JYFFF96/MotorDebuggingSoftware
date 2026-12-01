@@ -197,10 +197,20 @@ MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
     auto *right=new QWidget;auto *rv=new QVBoxLayout(right);rv->setContentsMargins(0,0,0,0);rv->setSpacing(0);outer->addWidget(right,1);
     auto *top=new QWidget;top->setObjectName("topbar");auto *th=new QHBoxLayout(top);th->setContentsMargins(18,10,18,10);
     auto *title=new QLabel("新能源汽车驱动电机调试软件  |  中置电机通讯协议 V5.2 · 标准 CAN · Intel 小端");title->setObjectName("topTitle");th->addWidget(title);th->addStretch();
+#if ENABLE_SIMULATION_BUTTON
+    simulationButton_=new QPushButton("▶ 启动模拟");
+    simulationButton_->setObjectName("simulationButton");
+    simulationButton_->setCursor(Qt::PointingHandCursor);
+    simulationButton_->setFixedHeight(30);
+    th->addWidget(simulationButton_);
+    connect(simulationButton_,&QPushButton::clicked,this,&MainWindow::toggleSimulation);
+#endif
     rv->addWidget(top);
     pages_=new QStackedWidget;pages_->setContentsMargins(18,16,18,18);pages_->addWidget(buildDashboard());pages_->addWidget(buildWavePage());pages_->addWidget(buildCanPage());pages_->addWidget(buildFaultPage());pages_->addWidget(buildProtocolPage());rv->addWidget(pages_,1);
     applyStyle();connect(&adapter_,&CanAdapter::framesReceived,this,&MainWindow::onFrames);
     connect(&waveTimer_,&QTimer::timeout,this,&MainWindow::updateWave);waveTimer_.start(100);
+    simulationTimer_.setInterval(10);
+    connect(&simulationTimer_,&QTimer::timeout,this,&MainWindow::generateSimulationFrames);
 }
 MainWindow::~MainWindow(){adapter_.closeDevice();}
 void MainWindow::applyStyle()
@@ -228,6 +238,9 @@ void MainWindow::applyStyle()
     #connectionSummary{background:#0b1220;border:1px dashed #26364c;border-radius:6px;color:#7188a8;padding:10px;font-size:8pt}
     #topbar{background:#0b111c;border-bottom:1px solid #1b293b}
     #topTitle{font-weight:700;color:#eaf4ff}
+    #simulationButton{background:#123b35;border:1px solid #287c68;color:#8ff0c8;font-weight:700;padding:5px 14px;border-radius:6px}
+    #simulationButton:hover{background:#185044;border-color:#45b994}
+
     #panel{background:#101827;border:1px solid #1d2a3d;border-radius:10px}
     #panelHeader{background:transparent;border-bottom:1px solid #1d2a3d}
     #panelAccent{background:#63d7ee;border-radius:1px}
@@ -600,8 +613,88 @@ QWidget *MainWindow::buildProtocolPage()
     v->addWidget(panel("字段速查 · Intel 小端",details),2);
     auto *note=new QLabel("协议文件名为 V5.2_20220630，正文首页标注 V5.1 / 2022.05.31。第 3.4 节标题写作“驱动电机状态 2”，但报文名称和 ID 为 MCU_Status3 / 0x380+NodeId；软件按报文名称与 ID 解析，不擅自改写原文。CAN 波特率 250/500 kbit/s，由用户确认。");note->setWordWrap(true);v->addWidget(panel("协议备注",note));return p;
 }
+void MainWindow::toggleSimulation()
+{
+    if(simulationActive_){
+        simulationTimer_.stop();
+        simulationActive_=false;
+        simulationTick_=0;
+        state_=MotorState{};
+        freshStatus1_=freshStatus2_=freshStatus3_=false;
+        updateDashboard();
+        simulationButton_->setText("▶ 启动模拟");
+        simulationButton_->setStyleSheet(QString());
+        appendLog("已停止协议数据模拟");
+        return;
+    }
+    if(adapter_.isConnected()){
+        QMessageBox::information(this,"无法启动模拟","当前已连接真实 CAN 设备。\n请先断开设备，再启动模拟，避免真实数据与模拟数据混合。");
+        return;
+    }
+    state_=MotorState{};
+    freshStatus1_=freshStatus2_=freshStatus3_=false;
+    simulationStartMs_=QDateTime::currentMSecsSinceEpoch();
+    simulationTick_=0;
+    simulationActive_=true;
+    simulationTimer_.start();
+    simulationButton_->setText("■ 停止模拟");
+    simulationButton_->setStyleSheet("background:#4b2630;border:1px solid #a94f60;color:#ffdce2;font-weight:700;padding:5px 14px;border-radius:6px;");
+    appendLog("已启动协议数据模拟（Status1/2/3），数据仅在软件内部模拟接收，不会发送到 CAN 总线");
+}
+void MainWindow::generateSimulationFrames()
+{
+    if(!simulationActive_)return;
+    const qint64 now=QDateTime::currentMSecsSinceEpoch();
+    const double t=double(now-simulationStartMs_)/1000.0;
+    QVector<CanFrame> frames;
+    auto makeFrame=[&](quint32 baseId){
+        CanFrame frame;
+        frame.id=baseId+quint32(nodeId_);
+        frame.data=QByteArray(8,char(0));
+        frame.timestampMs=now;
+        return frame;
+    };
+    if(simulationTick_%2==0){
+        CanFrame f=makeFrame(MotorProtocol::status1BaseId);
+        const double speed=1200.0+100.0*qSin(t*1.1);
+        const double torque=14.5+2.0*qSin(t*1.7);
+        const double motorTemp=30.2+0.8*qSin(t*0.18);
+        const double controllerTemp=28.1+0.6*qSin(t*0.15+0.7);
+        f.data[0]=char(0x0f); // enabled, speed mode, brake released, system state=1
+        MotorProtocol::writeU16LE(f.data,1,quint16(qBound(0,qRound((torque+1000.0)*10.0),65535)));
+        MotorProtocol::writeU16LE(f.data,3,quint16(qBound(0,qRound(speed+30000.0),65535)));
+        f.data[5]=char(qBound(0,qRound(motorTemp+40.0),255));
+        f.data[6]=char(qBound(0,qRound(controllerTemp+40.0),255));
+        f.data[7]=char(0); // no fault
+        frames.append(f);
+    }
+    if(simulationTick_%10==0){
+        CanFrame f=makeFrame(MotorProtocol::status2BaseId);
+        const double voltage=71.7+0.45*qSin(t*0.8);
+        const double current=27.6+1.2*qSin(t*1.35+0.4);
+        const double phase=5.8+0.25*qSin(t*1.8);
+        MotorProtocol::writeU16LE(f.data,0,quint16(qBound(0,qRound(voltage*10.0),65535)));
+        MotorProtocol::writeU16LE(f.data,2,quint16(qBound(0,qRound((current+1000.0)*10.0),65535)));
+        MotorProtocol::writeU16LE(f.data,4,quint16(qBound(0,qRound(phase*10.0),65535)));
+        MotorProtocol::writeU16LE(f.data,6,0); // no limit-power flags
+        frames.append(f);
+    }
+    {
+        CanFrame f=makeFrame(MotorProtocol::status3BaseId);
+        const qint16 position=qint16(qBound(-32768,qRound(12000.0+8000.0*qSin(t*0.65)),32767));
+        MotorProtocol::writeU16LE(f.data,0,quint16(qint32(position)+32768));
+        frames.append(f);
+    }
+    if(!frames.isEmpty())onFrames(frames);
+    ++simulationTick_;
+}
+
 void MainWindow::toggleConnection()
 {
+    if(simulationActive_){
+        QMessageBox::information(this,"模拟运行中","请先停止模拟，再连接真实 CAN 设备。");
+        return;
+    }
     auto updateSidebar = [this](bool connected) {
         if (sideConnectionState_) {
             sideConnectionState_->setText(connected ? "● 已连接" : "● 未连接");
