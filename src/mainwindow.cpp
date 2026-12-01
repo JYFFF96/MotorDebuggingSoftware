@@ -10,6 +10,8 @@
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QMessageBox>
+#include <QDialogButtonBox>
+#include <QDialog>
 #include <QFormLayout>
 #include <QSplitter>
 #include <QScrollArea>
@@ -64,8 +66,9 @@ MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
     brandLayout->addWidget(brandText, 1);
     sv->addWidget(brandCard);
 
-    auto *connectCard = new QFrame;
+    auto *connectCard = new QPushButton;
     connectCard->setObjectName("connectCard");
+    connectCard->setCursor(Qt::PointingHandCursor);
     auto *connectLayout = new QVBoxLayout(connectCard);
     connectLayout->setContentsMargins(11, 9, 11, 9);
     connectLayout->setSpacing(7);
@@ -84,6 +87,7 @@ MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
     sideConnectionInfo_->setObjectName("sideConnectionInfo");
     connectLayout->addLayout(connectHeader);
     connectLayout->addWidget(sideConnectionInfo_);
+    connect(connectCard, &QPushButton::clicked, this, &MainWindow::toggleConnection);
     sv->addWidget(connectCard);
 
     auto addGroupTitle = [sv](const QString &text) {
@@ -124,19 +128,7 @@ MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
     auto *right=new QWidget;auto *rv=new QVBoxLayout(right);rv->setContentsMargins(0,0,0,0);rv->setSpacing(0);outer->addWidget(right,1);
     auto *top=new QWidget;top->setObjectName("topbar");auto *th=new QHBoxLayout(top);th->setContentsMargins(18,10,18,10);
     auto *title=new QLabel("新能源汽车驱动电机调试软件  |  中置电机通讯协议 V5.2 · 标准 CAN · Intel 小端");title->setObjectName("topTitle");th->addWidget(title);th->addStretch();
-    deviceIndex_=new QComboBox;deviceIndex_->addItems({"设备 0","设备 1","设备 2"});
-    channel_=new QComboBox;channel_->addItems({"CAN 1","CAN 2"});
-    baud_=new QComboBox;baud_->addItems({"250 kbit/s","500 kbit/s"});
-    th->addWidget(new QLabel("设备"));th->addWidget(deviceIndex_);th->addWidget(new QLabel("通道"));th->addWidget(channel_);th->addWidget(new QLabel("波特率"));th->addWidget(baud_);
-    auto updateSidebarDeviceInfo = [this]() {
-        if (sideConnectionInfo_)
-            sideConnectionInfo_->setText(QString("USBCAN-II · 设备 %1 / CAN %2").arg(deviceIndex_->currentIndex()).arg(channel_->currentIndex()+1));
-    };
-    connect(deviceIndex_, qOverload<int>(&QComboBox::currentIndexChanged), this, [updateSidebarDeviceInfo](int){ updateSidebarDeviceInfo(); });
-    connect(channel_, qOverload<int>(&QComboBox::currentIndexChanged), this, [updateSidebarDeviceInfo](int){ updateSidebarDeviceInfo(); });
-    connectButton_=new QPushButton("连接 USBCAN-II");connectButton_->setObjectName("primaryButton");th->addWidget(connectButton_);connect(connectButton_,&QPushButton::clicked,this,&MainWindow::toggleConnection);
-    connectionLabel_=new QLabel("● 未连接");connectionLabel_->setObjectName("muted");th->addWidget(connectionLabel_);rv->addWidget(top);
-    updateSidebarDeviceInfo();
+    th->addWidget(title);th->addStretch();rv->addWidget(top);
     pages_=new QStackedWidget;pages_->setContentsMargins(18,16,18,18);pages_->addWidget(buildDashboard());pages_->addWidget(buildWavePage());pages_->addWidget(buildCanPage());pages_->addWidget(buildFaultPage());pages_->addWidget(buildProtocolPage());rv->addWidget(pages_,1);
     applyStyle();connect(&adapter_,&CanAdapter::framesReceived,this,&MainWindow::onFrames);
     connect(&waveTimer_,&QTimer::timeout,this,&MainWindow::updateWave);waveTimer_.start(100);
@@ -151,7 +143,7 @@ void MainWindow::applyStyle()
     #appAvatar{background:#56b7ff;color:#071321;font-size:16pt;font-weight:800;border-radius:8px}
     #brandTitle{background:transparent;color:#eff7ff;font-size:9pt;font-weight:700}
     #brandSubTitle{background:transparent;color:#7188a8;font-size:8pt}
-    #connectCard{background:#0c1421;border:1px solid #223249;border-radius:9px}
+    #connectCard{background:#0c1421;border:1px solid #223249;border-radius:9px;text-align:left;padding:0}#connectCard:hover{background:#111e2e;border:1px solid #34708c}
     #connectIcon{background:transparent;color:#65d3f2;font-size:11pt}
     #connectTitle{background:transparent;color:#eaf3ff;font-size:9pt;font-weight:700}
     #sideConnectionState{background:transparent;color:#7e91ab;font-size:8pt}
@@ -249,10 +241,104 @@ QWidget *MainWindow::buildProtocolPage()
 }
 void MainWindow::toggleConnection()
 {
-    if(adapter_.isConnected()){adapter_.closeDevice();connectionLabel_->setText("● 未连接");connectionLabel_->setStyleSheet("color:#8292a9;");if(sideConnectionState_){sideConnectionState_->setText("● 未连接");sideConnectionState_->setStyleSheet("color:#8292a9;");}if(auto *footer=findChild<QLabel*>("sidebarFooter"))footer->setText("●  USBCAN-II · 等待连接\n通讯协议 V5.2 · 2022.06.30");connectButton_->setText("连接 USBCAN-II");appendLog("CAN 已断开");return;}
-    QString err;const int baud=baud_->currentIndex()==0?250:500;
-    if(!adapter_.openDevice(deviceIndex_->currentIndex(),channel_->currentIndex(),baud,&err)){QMessageBox::warning(this,"连接失败",err);appendLog("连接失败："+err);return;}
-    connectionLabel_->setText("● 已连接");connectionLabel_->setStyleSheet("color:#55d6a2;");if(sideConnectionState_){sideConnectionState_->setText("● 已连接");sideConnectionState_->setStyleSheet("color:#55d6a2;");}if(auto *footer=findChild<QLabel*>("sidebarFooter"))footer->setText("●  USBCAN-II · 已连接\n通讯协议 V5.2 · 2022.06.30");connectButton_->setText("断开连接");appendLog(QString("USBCAN-II 已连接：设备%1 / CAN%2 / %3 kbit/s").arg(deviceIndex_->currentIndex()).arg(channel_->currentIndex()+1).arg(baud));
+    auto updateSidebar = [this](bool connected, int deviceIndex, int channel, int baud) {
+        if (sideConnectionState_) {
+            sideConnectionState_->setText(connected ? "● 已连接" : "● 未连接");
+            sideConnectionState_->setStyleSheet(connected ? "color:#55d6a2;" : "color:#8292a9;");
+        }
+        if (sideConnectionInfo_)
+            sideConnectionInfo_->setText(QString("USBCAN-II · 设备 %1 / CAN %2 · %3 kbit/s")
+                                         .arg(deviceIndex).arg(channel + 1).arg(baud));
+        if (auto *footer = findChild<QLabel*>("sidebarFooter"))
+            footer->setText(connected ? "●  USBCAN-II · 已连接\n通讯协议 V5.2 · 2022.06.30"
+                                      : "●  USBCAN-II · 等待连接\n通讯协议 V5.2 · 2022.06.30");
+    };
+
+    if (adapter_.isConnected()) {
+        adapter_.closeDevice();
+        updateSidebar(false, 0, 0, 250);
+        appendLog("CAN 已断开");
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("CAN 设备连接");
+    dialog.setModal(true);
+    dialog.setMinimumWidth(500);
+    dialog.setObjectName("canConnectionDialog");
+
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(20, 16, 20, 16);
+    layout->setSpacing(14);
+
+    auto *header = new QHBoxLayout;
+    auto *icon = new QLabel("CAN");
+    icon->setObjectName("dialogIcon");
+    auto *heading = new QLabel("CAN 设备连接");
+    heading->setObjectName("dialogHeading");
+    auto *status = new QLabel("● 未连接");
+    status->setObjectName("sideConnectionState");
+    header->addWidget(icon);
+    header->addWidget(heading);
+    header->addStretch();
+    header->addWidget(status);
+    layout->addLayout(header);
+
+    auto *form = new QFormLayout;
+    form->setHorizontalSpacing(14);
+    form->setVerticalSpacing(12);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+
+    auto *deviceType = new QComboBox;
+    deviceType->addItem("USBCAN-II（ControlCAN）");
+    deviceType->setEnabled(false);
+
+    auto *deviceIndex = new QComboBox;
+    deviceIndex->addItems({"0", "1", "2"});
+    auto *channel = new QComboBox;
+    channel->addItems({"CAN 1", "CAN 2"});
+    auto *baud = new QComboBox;
+    baud->addItems({"250 kbit/s", "500 kbit/s"});
+    baud->setCurrentIndex(0);
+
+    form->addRow("CAN 设备类型", deviceType);
+    form->addRow("设备索引", deviceIndex);
+    form->addRow("CAN 通道", channel);
+    form->addRow("波特率", baud);
+    layout->addLayout(form);
+
+    auto *summary = new QLabel;
+    summary->setObjectName("connectionSummary");
+    summary->setWordWrap(true);
+    auto refreshSummary = [=]() {
+        summary->setText(QString("USBCAN-II · 设备 %1 · %2 · %3 · 标准 CAN / 扩展 CAN")
+                         .arg(deviceIndex->currentText(), channel->currentText(), baud->currentText()));
+    };
+    connect(deviceIndex, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, [=](int){ refreshSummary(); });
+    connect(channel, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, [=](int){ refreshSummary(); });
+    connect(baud, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, [=](int){ refreshSummary(); });
+    refreshSummary();
+    layout->addWidget(summary);
+
+    auto *buttons = new QDialogButtonBox;
+    auto *closeButton = buttons->addButton("关闭", QDialogButtonBox::RejectRole);
+    auto *connectButton = buttons->addButton("连接设备", QDialogButtonBox::AcceptRole);
+    connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::reject);
+    connect(connectButton, &QPushButton::clicked, &dialog, [&]() {
+        QString error;
+        const int baudKbps = baud->currentIndex() == 0 ? 250 : 500;
+        if (!adapter_.openDevice(deviceIndex->currentIndex(), channel->currentIndex(), baudKbps, &error)) {
+            QMessageBox::warning(&dialog, "CAN 连接失败", error);
+            appendLog("CAN 连接失败：" + error);
+            return;
+        }
+        updateSidebar(true, deviceIndex->currentIndex(), channel->currentIndex(), baudKbps);
+        appendLog(QString("USBCAN-II 已连接：设备%1 / CAN%2 / %3 kbit/s")
+                  .arg(deviceIndex->currentIndex()).arg(channel->currentIndex() + 1).arg(baudKbps));
+        dialog.accept();
+    });
+    layout->addWidget(buttons);
+    dialog.exec();
 }
 void MainWindow::onFrames(const QVector<CanFrame>&frames)
 {
