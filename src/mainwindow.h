@@ -73,7 +73,12 @@ private:
     bool freshStatus1_=false,freshStatus2_=false,freshStatus3_=false;
     QTableWidget *frameTable_=nullptr;
     int currentFrameFilter_=0;
-    QTableWidget *faultTable_=nullptr,*limitTable_=nullptr;
+    QTableWidget *faultTable_=nullptr,*limitTable_=nullptr,*faultHistoryTable_=nullptr;
+    QLabel *faultCodeValueLabel_=nullptr,*systemStateValueLabel_=nullptr;
+    QLabel *limitCountValueLabel_=nullptr,*faultHistoryCountLabel_=nullptr;
+    QVector<QLabel*> faultCodeCards_,limitBitCards_;
+    bool hasRecordedErrorCode_=false;
+    int lastRecordedErrorCode_=0;
     QPlainTextEdit *logView_=nullptr;
     QLineEdit *rawId_=nullptr,*rawData_=nullptr;
     QDoubleSpinBox *torque_=nullptr;
