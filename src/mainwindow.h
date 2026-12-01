@@ -1,4 +1,9 @@
 #pragma once
+
+// Set to 0 to hide the temporary protocol data simulator button.
+#ifndef ENABLE_SIMULATION_BUTTON
+#define ENABLE_SIMULATION_BUTTON 1
+#endif
 #include "canadapter.h"
 #include "widgets.h"
 #include <QMainWindow>
@@ -26,6 +31,8 @@ private slots:
     void sendRawFrame();
     void updateWave();
     void updateWaveReadout();
+    void toggleSimulation();
+    void generateSimulationFrames();
     void showPage(int index);
 private:
     QWidget *buildDashboard();
@@ -61,5 +68,10 @@ private:
     QCheckBox *enableCommand_=nullptr,*locateCommand_=nullptr;
     QLabel *commandPreview_=nullptr;
     QTimer waveTimer_;
+    QTimer simulationTimer_;
+    QPushButton *simulationButton_=nullptr;
+    qint64 simulationStartMs_=0;
+    int simulationTick_=0;
+    bool simulationActive_=false;
     QVector<CanFrame> recentFrames_;
 };
