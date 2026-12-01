@@ -2,6 +2,9 @@
 #include <QWidget>
 #include <QVector>
 #include <QPair>
+#include <QColor>
+#include <QtGlobal>
+#include <array>
 
 class GaugeWidget:public QWidget{
     Q_OBJECT
@@ -16,16 +19,33 @@ private:
     double min_=0,max_=100,value_=0;
 };
 
+struct WaveStats {
+    bool valid=false;
+    double current=0, average=0, minimum=0, maximum=0;
+    int count=0;
+};
+
+// Independent 12-second histories for all eight protocol measurements.
 class WaveformWidget:public QWidget{
     Q_OBJECT
 public:
     explicit WaveformWidget(QWidget *parent=nullptr);
-    void setSeriesName(const QString &name,const QString &unit);
-    void appendValue(double value);
-    void clear();
+    void setMetric(int metric);
+    int metric() const { return selectedMetric_; }
+    void appendSample(int metric,double value,qint64 timestampMs);
+    void clearMetric(int metric);
+    WaveStats stats(int metric,qint64 nowMs) const;
+    void refreshDisplay();
+    static QString metricName(int metric);
+    static QString metricUnit(int metric);
+    static QString metricSource(int metric);
+    static QColor metricColor(int metric);
+    static constexpr int metricCount=8;
+    static constexpr qint64 windowMs=12000;
 protected:
     void paintEvent(QPaintEvent *event) override;
 private:
-    QString name_="实时转速",unit_="rpm";
-    QVector<double> values_;
+    using Point=QPair<qint64,double>;
+    std::array<QVector<Point>,metricCount> histories_;
+    int selectedMetric_=0;
 };
