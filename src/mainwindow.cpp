@@ -252,6 +252,12 @@ void MainWindow::applyStyle()
     #trainingTip{background:#0e1724;border:1px solid #1d2b3f;border-radius:7px}
     #trainingTipTitle{background:transparent;color:#83b9dc;font-size:8pt;font-weight:700}
     #trainingTipText{background:transparent;color:#7188a8;font-size:7.5pt}
+    #waveTab{background:#0d1523;border:1px solid #213047;border-radius:6px;color:#8a9fbb;padding:4px 10px;font-size:8pt}
+    #waveTab:hover{border-color:#42718c;color:#d4efff}
+    #wavePlot{background:#0b121e;border:1px solid #1b2b40;border-radius:7px}
+    #waveStats{background:transparent;color:#dce9fa;font-size:9pt;font-weight:700}
+    #waveSource{background:transparent;color:#7088a6;font-size:8pt}
+
 
     #metricValue{font-size:21pt;font-weight:700;color:#eff6ff}
     #muted{color:#7188a8;font-size:8pt}
@@ -463,10 +469,93 @@ QWidget *MainWindow::buildDashboard()
 }
 QWidget *MainWindow::buildWavePage()
 {
-    auto *p=new QWidget;auto *v=new QVBoxLayout(p);auto *row=new QHBoxLayout;waveMetric_=new QComboBox;waveMetric_->addItems({"实际转速","实际转矩","母线电压","母线电流","相电流","当前位置","电机温度","控制器温度"});row->addWidget(new QLabel("波形参数"));row->addWidget(waveMetric_);row->addStretch();auto *clear=new QPushButton("清除波形");row->addWidget(clear);v->addLayout(row);
-    wave_=new WaveformWidget;v->addWidget(panel("实时波形 · 最近 60 秒",wave_),1);
-    connect(waveMetric_,&QComboBox::currentTextChanged,this,[this](const QString &s){QString u="";if(s=="实际转速")u="rpm";else if(s=="实际转矩")u="N·m";else if(s=="母线电压")u="V";else if(s=="母线电流"||s=="相电流")u="A";else if(s=="当前位置")u="cnt";else u="°C";wave_->setSeriesName(s,u);});
-    connect(clear,&QPushButton::clicked,wave_,&WaveformWidget::clear);return p;
+    auto *page=new QWidget;
+    auto *outer=new QVBoxLayout(page);
+    outer->setContentsMargins(2,0,2,0);
+    outer->setSpacing(0);
+
+    auto *card=new QFrame;
+    card->setObjectName("panel");
+    card->setMinimumHeight(505);
+    auto *cv=new QVBoxLayout(card);
+    cv->setContentsMargins(16,10,16,13);
+    cv->setSpacing(10);
+
+    auto *headingRow=new QHBoxLayout;
+    auto *accent=new QFrame;accent->setObjectName("panelAccent");accent->setFixedSize(3,15);
+    waveHeading_=new QLabel("实时波形 · 实际转速");
+    waveHeading_->setObjectName("panelTitle");
+    auto *period=new QLabel("最近 12 s  ·  100 ms 采样");
+    period->setObjectName("panelBadge");
+    waveCurrent_=new QLabel("当前 --");
+    waveCurrent_->setObjectName("panelBadge");
+    headingRow->addWidget(accent);
+    headingRow->addWidget(waveHeading_);
+    headingRow->addWidget(period);
+    headingRow->addStretch();
+    headingRow->addWidget(waveCurrent_);
+    cv->addLayout(headingRow);
+
+    auto *line=new QFrame;line->setFrameShape(QFrame::HLine);
+    line->setStyleSheet("background:#1c2b40;border:0;max-height:1px;");
+    cv->addWidget(line);
+
+    auto *tabs=new QHBoxLayout;
+    tabs->setSpacing(6);
+    auto *buttons=new QButtonGroup(this);
+    buttons->setExclusive(true);
+    for(int i=0;i<WaveformWidget::metricCount;++i){
+        auto *button=new QPushButton(WaveformWidget::metricName(i));
+        button->setObjectName("waveTab");
+        button->setCheckable(true);
+        button->setChecked(i==0);
+        button->setFixedHeight(27);
+        button->setCursor(Qt::PointingHandCursor);
+        waveTabs_.append(button);
+        buttons->addButton(button,i);
+        tabs->addWidget(button);
+        connect(button,&QPushButton::clicked,this,[this,i](){
+            wave_->setMetric(i);
+            for(int n=0;n<waveTabs_.size();++n){
+                const bool selected=n==i;
+                waveTabs_[n]->setChecked(selected);
+                if(selected)waveTabs_[n]->setStyleSheet(
+                    QString("background:#163044;border:1px solid %1;color:%1;font-weight:700;")
+                    .arg(WaveformWidget::metricColor(n).name()));
+                else waveTabs_[n]->setStyleSheet(QString());
+            }
+            updateWaveReadout();
+        });
+    }
+    tabs->addStretch(1);
+    cv->addLayout(tabs);
+    wave_=new WaveformWidget;
+    wave_->setObjectName("wavePlot");
+    cv->addWidget(wave_,1);
+
+    auto *statsRow=new QHBoxLayout;
+    statsRow->setSpacing(20);
+    const QString captions[]={"当前","平均","最小","最大"};
+    for(int i=0;i<4;++i){
+        waveStats_[i]=new QLabel(captions[i]+"  --");
+        waveStats_[i]->setObjectName("waveStats");
+        statsRow->addWidget(waveStats_[i]);
+    }
+    statsRow->addStretch();
+    cv->addLayout(statsRow);
+
+    waveSource_=new QLabel;
+    waveSource_->setObjectName("waveSource");
+    waveSource_->setWordWrap(true);
+    cv->addWidget(waveSource_);
+
+    outer->addWidget(card,0);
+    outer->addStretch(1);
+    waveTabs_.first()->setStyleSheet(
+        QString("background:#163044;border:1px solid %1;color:%1;font-weight:700;")
+        .arg(WaveformWidget::metricColor(0).name()));
+    updateWaveReadout();
+    return page;
 }
 QWidget *MainWindow::buildCanPage()
 {
