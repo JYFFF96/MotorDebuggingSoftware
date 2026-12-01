@@ -189,6 +189,26 @@ void MainWindow::applyStyle()
     #topTitle{font-weight:700;color:#eaf4ff}
     #panel{background:#101827;border:1px solid #1d2a3d;border-radius:10px}
     #panelTitle{font-size:11pt;font-weight:700;color:#e9f3ff;border-bottom:1px solid #1d2a3d;padding-bottom:8px}
+    #dashboardStatusPill{background:#101c28;border:1px solid #23394b;border-radius:15px;padding:6px 10px;font-size:8pt;color:#9fb5cf}
+    #gaugeCard{background:#0e1623;border:1px solid #1c2b3e;border-radius:10px}
+    #electricalCell{background:#101b2a;border:1px solid #1d2d42}
+    #electricalName{background:transparent;color:#9eb4d0;font-size:8pt}
+    #electricalUnit{background:transparent;color:#7188a8;font-size:8pt}
+    #electricalRange{background:transparent;color:#617895;font-size:7pt}
+    #electricalBar0{background:#f0c94d;border-radius:2px;max-width:42px}
+    #electricalBar1{background:#55d6a2;border-radius:2px;max-width:70px}
+    #electricalBar2{background:#55d6a2;border-radius:2px;max-width:48px}
+    #electricalBar3{background:#d879b4;border-radius:2px;max-width:90px}
+    #statusBitCard{background:#122230;border:1px solid #294457;border-radius:7px}
+    #statusBitReserved{background:#0d1521;border:1px solid #1b293b;border-radius:7px}
+    #statusBitCaption{background:transparent;color:#7188a8;font-size:7pt}
+    #statusBitValue0,#statusBitValue1,#statusBitValue2,#statusBitValue3,#statusBitValue4{background:transparent}
+    #statusDetailName{background:transparent;color:#91a8c5;font-size:8pt}
+    #subtleLine{color:#1b293b;background:#1b293b;max-height:1px}
+    #trainingTip{background:#0e1724;border:1px solid #1d2b3f;border-radius:7px}
+    #trainingTipTitle{background:transparent;color:#83b9dc;font-size:8pt;font-weight:700}
+    #trainingTipText{background:transparent;color:#7188a8;font-size:7.5pt}
+
     #metricValue{font-size:21pt;font-weight:700;color:#eff6ff}
     #muted{color:#7188a8;font-size:8pt}
     QPushButton{background:#172438;border:1px solid #2a3d56;border-radius:5px;padding:7px 12px;color:#dce7f8}
@@ -206,19 +226,195 @@ void MainWindow::applyStyle()
 }
 QWidget *MainWindow::buildDashboard()
 {
-    auto *page=new QWidget;auto *v=new QVBoxLayout(page);v->setSpacing(12);
-    auto *status=new QHBoxLayout;
-    statusSummary_=new QLabel("● MCU 系统状态：等待数据");statusSummary_->setObjectName("panelTitle");status->addWidget(statusSummary_);
-    status->addStretch();auto *sim=new QPushButton("载入演示数据");status->addWidget(sim);
-    connect(sim,&QPushButton::clicked,this,[this](){static double n=0;n+=0.4;MotorState s;s.hasStatus1=s.hasStatus2=s.hasStatus3=true;s.enabled=true;s.driveModeSpeed=true;s.systemState=1;s.speedRpm=1200+qSin(n)*80;s.torqueNm=14+qCos(n)*2;s.motorTempC=30+qSin(n/4)*2;s.controllerTempC=28+qCos(n/5)*2;s.busVoltageV=71.7;s.busCurrentA=27.4;s.phaseCurrentA=5.8;s.position=32767;s.errorCode=0;state_=s;updateDashboard();wave_->appendValue(s.speedRpm);});v->addLayout(status);
-    auto *ggrid=new QGridLayout;const QStringList gt={"实际转速","实际转矩","电机温度","控制器温度"};const QStringList gu={"rpm","N·m","°C","°C"};const double lo[]={-30000,-1000, -40,-40},hi[]={30000,1000,205,205};
-    for(int i=0;i<4;++i){auto *g=new GaugeWidget(gt[i],gu[i],lo[i],hi[i]);gauges_<<g;ggrid->addWidget(g,0,i);}auto *gwrap=new QWidget;gwrap->setLayout(ggrid);v->addWidget(gwrap,2);
-    auto *bottom=new QHBoxLayout;auto *params=new QGridLayout;
-    const QStringList pnames={"母线电压","母线电流","相电流","当前位置"};
-    for(int i=0;i<4;++i){auto *card=new QFrame;card->setObjectName("panel");auto *cv=new QVBoxLayout(card);cv->addWidget(new QLabel(pnames[i]));paramLabels_[i]=valueLabel();cv->addWidget(paramLabels_[i]);params->addWidget(card,i/2,i%2);}
-    auto *pwrap=new QWidget;pwrap->setLayout(params);bottom->addWidget(panel("电气参数",pwrap),1);
-    auto *stateBox=new QVBoxLayout;faultSummary_=new QLabel("故障代码：无故障");faultSummary_->setObjectName("metricValue");stateBox->addWidget(faultSummary_);stateBox->addWidget(new QLabel("MCU 状态与限功率标志按协议报文实时更新。"));auto *stateWidget=new QWidget;stateWidget->setLayout(stateBox);bottom->addWidget(panel("状态与故障",stateWidget),1);
-    auto *bottomWidget=new QWidget;bottomWidget->setLayout(bottom);v->addWidget(bottomWidget,1);
+    auto *page = new QWidget;
+    auto *root = new QVBoxLayout(page);
+    root->setContentsMargins(2, 0, 2, 0);
+    root->setSpacing(12);
+
+    // Top status capsules
+    auto *statusRow = new QHBoxLayout;
+    statusRow->setSpacing(8);
+    auto addStatus = [statusRow](const QString &name, const QString &text, const QString &color) {
+        auto *pill = new QLabel(QString("●  %1：%2").arg(name, text));
+        pill->setObjectName("dashboardStatusPill");
+        pill->setStyleSheet(QString("QLabel#dashboardStatusPill{color:%1;}").arg(color));
+        statusRow->addWidget(pill);
+        return pill;
+    };
+    auto *systemPill = addStatus("MCU 系统状态", "等待数据", "#55d6a2");
+    systemPill->setObjectName("pillSystem");
+    auto *enablePill = addStatus("使能状态", "未使能", "#55d6a2");
+    enablePill->setObjectName("pillEnable");
+    auto *modePill = addStatus("驱动模式（上报）", "速度", "#69c8ef");
+    modePill->setObjectName("pillMode");
+    auto *brakePill = addStatus("电磁刹", "未知", "#55d6a2");
+    brakePill->setObjectName("pillBrake");
+    auto *faultPill = addStatus("故障", "无", "#55d6a2");
+    faultPill->setObjectName("pillFault");
+    auto *limitPill = addStatus("限功率", "无", "#55d6a2");
+    limitPill->setObjectName("pillLimit");
+    statusRow->addStretch(1);
+    root->addLayout(statusRow);
+
+    // Main row: four gauges and electrical parameters
+    auto *mainRow = new QHBoxLayout;
+    mainRow->setSpacing(12);
+
+    auto *gaugeGrid = new QGridLayout;
+    gaugeGrid->setContentsMargins(8, 8, 8, 8);
+    gaugeGrid->setHorizontalSpacing(10);
+    gaugeGrid->setVerticalSpacing(0);
+    const QStringList gaugeTitles = {"实际转速","实际转矩","电机温度","控制器温度"};
+    const QStringList gaugeUnits = {"rpm","N·m","°C","°C"};
+    const double gaugeMin[] = {-30000,-1000,-40,-40};
+    const double gaugeMax[] = {30000,1000,205,205};
+    for (int i = 0; i < 4; ++i) {
+        auto *card = new QFrame;
+        card->setObjectName("gaugeCard");
+        auto *layout = new QVBoxLayout(card);
+        layout->setContentsMargins(5, 5, 5, 5);
+        layout->setSpacing(0);
+        auto *gauge = new GaugeWidget(gaugeTitles[i], gaugeUnits[i], gaugeMin[i], gaugeMax[i]);
+        gauge->setMinimumSize(145, 225);
+        gauge->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        gauges_ << gauge;
+        layout->addWidget(gauge);
+        gaugeGrid->addWidget(card, 0, i);
+        gaugeGrid->setColumnStretch(i, 1);
+    }
+    auto *gaugeContent = new QWidget;
+    gaugeContent->setLayout(gaugeGrid);
+    auto *gaugePanel = panel("实时仪表  ·  MCU_Status1", gaugeContent);
+    gaugePanel->setMinimumHeight(335);
+    mainRow->addWidget(gaugePanel, 3);
+
+    auto *electricalGrid = new QGridLayout;
+    electricalGrid->setContentsMargins(8, 8, 8, 8);
+    electricalGrid->setSpacing(0);
+    const QString electricalNames[] = {"母线电压","母线电流","相电流","当前位置"};
+    const QString electricalUnits[] = {"V","A","A","cnt"};
+    const QString electricalRanges[] = {"0        200 V","-1000        1000 A","0        1000 A","-32768        32767 cnt"};
+    const char *electricalIds[] = {"paramVoltage","paramBusCurrent","paramPhaseCurrent","paramPosition"};
+    for (int i = 0; i < 4; ++i) {
+        auto *cell = new QFrame;
+        cell->setObjectName("electricalCell");
+        auto *cv = new QVBoxLayout(cell);
+        cv->setContentsMargins(12, 12, 12, 12);
+        cv->setSpacing(5);
+        auto *name = new QLabel(electricalNames[i]);
+        name->setObjectName("electricalName");
+        auto *value = valueLabel("--");
+        value->setObjectName(electricalIds[i]);
+        value->setStyleSheet("font-size:22pt;font-weight:700;color:#eff6ff;");
+        auto *unit = new QLabel(electricalUnits[i]);
+        unit->setObjectName("electricalUnit");
+        auto *bar = new QFrame;
+        bar->setObjectName(QString("electricalBar%1").arg(i));
+        bar->setFixedHeight(4);
+        auto *range = new QLabel(electricalRanges[i]);
+        range->setObjectName("electricalRange");
+        cv->addWidget(name);
+        cv->addWidget(value);
+        cv->addWidget(unit);
+        cv->addWidget(bar);
+        cv->addWidget(range);
+        electricalGrid->addWidget(cell, i / 2, i % 2);
+        paramLabels_[i] = value;
+    }
+    electricalGrid->setColumnStretch(0, 1);
+    electricalGrid->setColumnStretch(1, 1);
+    auto *electricalContent = new QWidget;
+    electricalContent->setLayout(electricalGrid);
+    auto *electricalPanel = panel("电气参数  ·  Status2 / Status3", electricalContent);
+    electricalPanel->setMinimumWidth(275);
+    electricalPanel->setMinimumHeight(335);
+    mainRow->addWidget(electricalPanel, 1);
+    root->addLayout(mainRow, 5);
+
+    // Bottom row: decoded Status1 fields and training notes
+    auto *bottomRow = new QHBoxLayout;
+    bottomRow->setSpacing(12);
+
+    auto *detailContent = new QWidget;
+    auto *detailLayout = new QVBoxLayout(detailContent);
+    detailLayout->setContentsMargins(8, 4, 8, 4);
+    detailLayout->setSpacing(8);
+    auto *bitRow = new QHBoxLayout;
+    bitRow->setSpacing(7);
+    const QString bitNames[] = {"Bit0\n使能","Bit1\n模式","Bit2\n电磁刹","Bit3-4\n系统","Bit5-7\n预留"};
+    for (int i = 0; i < 5; ++i) {
+        auto *bitCard = new QFrame;
+        bitCard->setObjectName(i == 4 ? "statusBitReserved" : "statusBitCard");
+        auto *bv = new QVBoxLayout(bitCard);
+        bv->setContentsMargins(9, 7, 9, 7);
+        bv->setSpacing(2);
+        auto *caption = new QLabel(bitNames[i]);
+        caption->setObjectName("statusBitCaption");
+        auto *value = new QLabel(i == 4 ? "0" : "--");
+        value->setObjectName(QString("statusBitValue%1").arg(i));
+        value->setStyleSheet("color:#61d2f0;font-weight:700;font-size:11pt;");
+        bv->addWidget(caption);
+        bv->addWidget(value);
+        bitRow->addWidget(bitCard, 1);
+    }
+    detailLayout->addLayout(bitRow);
+
+    const QString detailNames[] = {"电机温度 MotorTemp","控制器温度 ControlTemp","故障代码 ErrorCode"};
+    const char *detailIds[] = {"detailMotorTemp","detailControllerTemp","detailErrorCode"};
+    for (int i = 0; i < 3; ++i) {
+        auto *row = new QHBoxLayout;
+        auto *name = new QLabel(detailNames[i]);
+        name->setObjectName("statusDetailName");
+        auto *value = new QLabel("--");
+        value->setObjectName(detailIds[i]);
+        value->setStyleSheet("font-weight:700;color:#eaf3ff;");
+        row->addWidget(name);
+        row->addSpacing(18);
+        row->addWidget(value);
+        row->addStretch(1);
+        detailLayout->addLayout(row);
+        if (i != 2) {
+            auto *line = new QFrame;
+            line->setFrameShape(QFrame::HLine);
+            line->setObjectName("subtleLine");
+            detailLayout->addWidget(line);
+        }
+    }
+    auto *detailPanel = panel("MCU_Status1 · 状态位与温度  ·  0x181 · 20 ms", detailContent);
+    detailPanel->setMinimumHeight(245);
+    bottomRow->addWidget(detailPanel, 1);
+
+    auto *tipsContent = new QWidget;
+    auto *tipsLayout = new QVBoxLayout(tipsContent);
+    tipsLayout->setContentsMargins(8, 4, 8, 4);
+    tipsLayout->setSpacing(7);
+    const QString tipTitles[] = {"01  使能回读","02  模式跟随","03  负载与限功率","04  报文溯源"};
+    const QString tipTexts[] = {
+        "VCU_Enable 由 0 置 1 后，Status1 的 Bit0 回读为 1，电磁刹转为松闸，仅表开始响应指令。",
+        "速度模式下设定 SpeedCmd，对比仪表转速与 SpeedFdk 回读；位置模式下观察 PosFdk 逐步趋近 PosCmd。",
+        "负载增大时转矩、相电流与温度同步上升；温度达到阈值后 Status2 的限功率位置 1，可在故障诊断页查看。",
+        "「报文与指令」页可对照发送帧的原始 DATA 与字段解析，验证 Intel 小端与偏移量的换算。"
+    };
+    for (int i = 0; i < 4; ++i) {
+        auto *tip = new QFrame;
+        tip->setObjectName("trainingTip");
+        auto *tv = new QVBoxLayout(tip);
+        tv->setContentsMargins(10, 7, 10, 7);
+        tv->setSpacing(3);
+        auto *heading = new QLabel(tipTitles[i]);
+        heading->setObjectName("trainingTipTitle");
+        auto *body = new QLabel(tipTexts[i]);
+        body->setObjectName("trainingTipText");
+        body->setWordWrap(true);
+        tv->addWidget(heading);
+        tv->addWidget(body);
+        tipsLayout->addWidget(tip);
+    }
+    auto *tipsPanel = panel("实训观测要点  ·  教学提示", tipsContent);
+    tipsPanel->setMinimumHeight(245);
+    bottomRow->addWidget(tipsPanel, 1);
+    root->addLayout(bottomRow, 4);
+
     return page;
 }
 QWidget *MainWindow::buildWavePage()
