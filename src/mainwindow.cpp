@@ -604,17 +604,61 @@ void MainWindow::addFrameRow(const CanFrame &f,bool transmit)
 }
 void MainWindow::updateDashboard()
 {
-    if(!gauges_.isEmpty()){gauges_[0]->setValue(state_.speedRpm);gauges_[1]->setValue(state_.torqueNm);gauges_[2]->setValue(state_.motorTempC);gauges_[3]->setValue(state_.controllerTempC);}
-    if(paramLabels_[0])paramLabels_[0]->setText(QString::number(state_.busVoltageV,'f',1)+" V");
-    if(paramLabels_[1])paramLabels_[1]->setText(QString::number(state_.busCurrentA,'f',1)+" A");
-    if(paramLabels_[2])paramLabels_[2]->setText(QString::number(state_.phaseCurrentA,'f',1)+" A");
-    if(paramLabels_[3])paramLabels_[3]->setText(QString::number(state_.position)+" cnt");
-    if(statusSummary_)statusSummary_->setText(QString("● MCU：%1 · 使能：%2 · 模式：%3")
-       .arg(state_.systemState==0?"自检":state_.systemState==1?"待机":state_.systemState==2?"故障":"保留")
-       .arg(state_.enabled?"已使能":"未使能").arg(state_.driveModeSpeed?"速度":"扭矩"));
-    if(faultSummary_)faultSummary_->setText(QString("故障：%1（%2）").arg(state_.errorCode).arg(MotorProtocol::faultName(state_.errorCode)));
-    if(faultTable_){for(int r=0;r<faultTable_->rowCount();++r){bool ok=false;int code=faultTable_->item(r,0)->text().mid(2).toInt(&ok,16);faultTable_->item(r,2)->setText(ok&&code==state_.errorCode&&code!=0?"当前故障":code==0&&state_.errorCode==0?"正常":"未触发");}}
-    if(limitTable_){for(int i=0;i<13;++i)limitTable_->item(i,2)->setText((state_.limitFlags&(1u<<i))?"触发":"未触发");}
+    if (!gauges_.isEmpty()) {
+        gauges_[0]->setValue(state_.speedRpm);
+        gauges_[1]->setValue(state_.torqueNm);
+        gauges_[2]->setValue(state_.motorTempC);
+        gauges_[3]->setValue(state_.controllerTempC);
+    }
+
+    if (paramLabels_[0]) paramLabels_[0]->setText(state_.hasStatus2 ? QString::number(state_.busVoltageV, 'f', 1) : "--");
+    if (paramLabels_[1]) paramLabels_[1]->setText(state_.hasStatus2 ? QString::number(state_.busCurrentA, 'f', 1) : "--");
+    if (paramLabels_[2]) paramLabels_[2]->setText(state_.hasStatus2 ? QString::number(state_.phaseCurrentA, 'f', 1) : "--");
+    if (paramLabels_[3]) paramLabels_[3]->setText(state_.hasStatus3 ? QString::number(state_.position) : "--");
+
+    auto setText = [this](const char *name, const QString &text) {
+        if (auto *label = findChild<QLabel*>(QString::fromLatin1(name)))
+            label->setText(text);
+    };
+    const QString system = !state_.hasStatus1 ? "等待数据" :
+        state_.systemState == 0 ? "自检" : state_.systemState == 1 ? "待机" :
+        state_.systemState == 2 ? "故障" : "保留";
+    setText("pillSystem", QString("●  MCU 系统状态：%1").arg(system));
+    setText("pillEnable", QString("●  使能状态：%1").arg(state_.hasStatus1 ? (state_.enabled ? "使能" : "未使能") : "未知"));
+    setText("pillMode", QString("●  驱动模式（上报）：%1").arg(state_.hasStatus1 ? (state_.driveModeSpeed ? "速度" : "扭矩") : "未知"));
+    setText("pillBrake", QString("●  电磁刹：%1").arg(state_.hasStatus1 ? (state_.brakeReleased ? "松闸" : "抱闸") : "未知"));
+    setText("pillFault", QString("●  故障：%1").arg(state_.hasStatus1 && state_.errorCode ? MotorProtocol::faultName(state_.errorCode) : (state_.hasStatus1 ? "无" : "未知")));
+    int activeLimits = 0;
+    for (int i = 0; i < 13; ++i) if (state_.limitFlags & (1u << i)) ++activeLimits;
+    setText("pillLimit", QString("●  限功率：%1").arg(state_.hasStatus2 ? (activeLimits ? QString::number(activeLimits) + " 项" : "无") : "未知"));
+
+    setText("statusBitValue0", state_.hasStatus1 ? (state_.enabled ? "1" : "0") : "--");
+    setText("statusBitValue1", state_.hasStatus1 ? (state_.driveModeSpeed ? "1" : "0") : "--");
+    setText("statusBitValue2", state_.hasStatus1 ? (state_.brakeReleased ? "1" : "0") : "--");
+    setText("statusBitValue3", state_.hasStatus1 ? QString::number(state_.systemState) : "--");
+    setText("statusBitValue4", "0");
+    setText("detailMotorTemp", state_.hasStatus1 ? QString("%1 °C   Byte5 · 偏移 -40").arg(state_.motorTempC, 0, 'f', 1) : "--");
+    setText("detailControllerTemp", state_.hasStatus1 ? QString("%1 °C   Byte6 · 偏移 -40").arg(state_.controllerTempC, 0, 'f', 1) : "--");
+    setText("detailErrorCode", state_.hasStatus1 ? QString("0x%1 · %2   Byte7").arg(state_.errorCode, 2, 16, QChar('0')).arg(MotorProtocol::faultName(state_.errorCode)) : "--");
+
+    if (statusSummary_)
+        statusSummary_->setText(QString("● MCU：%1 · 使能：%2 · 模式：%3")
+            .arg(system).arg(state_.enabled ? "已使能" : "未使能")
+            .arg(state_.driveModeSpeed ? "速度" : "扭矩"));
+    if (faultSummary_)
+        faultSummary_->setText(QString("故障：%1（%2）").arg(state_.errorCode).arg(MotorProtocol::faultName(state_.errorCode)));
+    if (faultTable_) {
+        for (int r = 0; r < faultTable_->rowCount(); ++r) {
+            bool ok = false;
+            int code = faultTable_->item(r, 0)->text().mid(2).toInt(&ok, 16);
+            faultTable_->item(r, 2)->setText(ok && code == state_.errorCode && code != 0 ? "当前故障" :
+                code == 0 && state_.errorCode == 0 ? "正常" : "未触发");
+        }
+    }
+    if (limitTable_) {
+        for (int i = 0; i < 13; ++i)
+            limitTable_->item(i, 2)->setText((state_.limitFlags & (1u << i)) ? "触发" : "未触发");
+    }
 }
 void MainWindow::sendCommand()
 {
