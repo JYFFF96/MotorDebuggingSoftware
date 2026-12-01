@@ -1204,9 +1204,7 @@ void MainWindow::updateDashboard()
         systemStateValueLabel_->setText(!state_.hasStatus1 ? "--" :
             state_.systemState == 0 ? "自检" : state_.systemState == 1 ? "待机" :
             state_.systemState == 2 ? "故障" : "保留");
-    int activeLimits = 0;
-    for (int i = 0; i < 13; ++i)
-        if (state_.limitFlags & (1u << i)) ++activeLimits;
+    // Reuse activeLimits calculated above for the status-bar limit summary.
     if (limitCountValueLabel_)
         limitCountValueLabel_->setText(state_.hasStatus2 ? QString("%1 项").arg(activeLimits) : "--");
     if (faultHistoryCountLabel_)
