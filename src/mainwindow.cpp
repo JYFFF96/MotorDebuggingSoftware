@@ -808,10 +808,10 @@ QWidget *MainWindow::buildFaultPage()
         faultCodeCountLabels_.append(countLabel);
         faultGridLayout->addWidget(card, i / 5, i % 5);
     }
-    auto *faultPanel = panel("故障代码表 · Status1 / Byte7", faultGrid);
-    faultPanel->setMinimumHeight(270);
-    root->addWidget(faultPanel, 6);
+    root->addWidget(panel("故障代码表 · Status1 / Byte7", faultGrid), 5);
 
+    auto *lower = new QHBoxLayout;
+    lower->setSpacing(12);
     auto *limitContent = new QWidget;
     auto *limitGrid = new QGridLayout(limitContent);
     limitGrid->setContentsMargins(2, 2, 2, 2);
@@ -838,9 +838,7 @@ QWidget *MainWindow::buildFaultPage()
         limitBitCards_.append(label);
         limitGrid->addWidget(card, i / 3, i % 3);
     }
-    auto *limitPanel = panel("限功率/保护状态位 · Status2 / Bit48-Bit60", limitContent);
-    limitPanel->setMinimumHeight(225);
-    root->addWidget(limitPanel, 4);
+    lower->addWidget(panel("限功率/保护状态位 · Status2 / Bit48-Bit60", limitContent), 1);
 
     auto *historyContent = new QWidget;
     auto *historyLayout = new QVBoxLayout(historyContent);
@@ -855,11 +853,10 @@ QWidget *MainWindow::buildFaultPage()
     faultHistoryTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     faultHistoryTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     faultHistoryTable_->setAlternatingRowColors(true);
-    faultHistoryTable_->setMinimumHeight(150);
+    faultHistoryTable_->setMinimumHeight(190);
     historyLayout->addWidget(faultHistoryTable_);
-    auto *historyPanel = panel("故障变化记录 · ErrorCode 跳变", historyContent);
-    historyPanel->setMinimumHeight(220);
-    root->addWidget(historyPanel, 4);
+    lower->addWidget(panel("故障变化记录 · ErrorCode 跳变", historyContent), 1);
+    root->addLayout(lower, 3);
 
     auto *hint = new QLabel("故障代码来自 Status1 Byte7；右侧次数为各故障码累计发生次数，同一故障持续上报不会重复计数，数据保存在本机；系统状态来自 Status1 Bit3-Bit4；限功率/保护状态来自 Status2 Bit48-Bit60。变化记录最多保留 100 条。");
     hint->setWordWrap(true);
