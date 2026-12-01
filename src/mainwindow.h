@@ -40,6 +40,7 @@ private:
     CanAdapter adapter_;
     MotorState state_;
     int nodeId_=1;
+    int currentDeviceIndex_=0,currentChannel_=0,currentBaudKbps_=250;
     QStackedWidget *pages_=nullptr;
     QLabel *sideConnectionInfo_=nullptr,*sideConnectionState_=nullptr;
     QVector<GaugeWidget*> gauges_;
