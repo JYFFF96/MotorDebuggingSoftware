@@ -682,15 +682,25 @@ QWidget *MainWindow::buildCanPage()
     speedSlider_=new QSlider(Qt::Horizontal);speedSlider_->setRange(0,60000);speedSlider_->setValue(31200);
     position_=new QSpinBox;position_->setButtonSymbols(QAbstractSpinBox::NoButtons);position_->setRange(-32768,32767);position_->setSuffix(" cnt");position_->setMinimumWidth(130);
     positionSlider_=new QSlider(Qt::Horizontal);positionSlider_->setRange(0,65535);positionSlider_->setValue(32768);
-    auto addValueRow=[&](const QString &title,const QString &scale,QSlider *slider,QWidget *spin,const QString &initial){
+    auto addValueRow=[&](const QString &title,const QString &scale,QSlider *slider,QWidget *spin,const QString &initial,const QString &note){
         auto *wrap=new QWidget;auto *vl=new QVBoxLayout(wrap);vl->setContentsMargins(0,5,0,5);vl->setSpacing(5);
         auto *head=new QHBoxLayout;auto *name=new QLabel(title);name->setObjectName("commandFieldTitle");auto *detail=new QLabel(scale);detail->setObjectName("muted");auto *current=new QLabel(initial);current->setObjectName("commandCurrent");
         head->addWidget(name);head->addWidget(detail);head->addStretch(1);head->addWidget(current);
-        auto *controls=new QHBoxLayout;controls->addWidget(slider,1);controls->addWidget(spin);vl->addLayout(head);vl->addLayout(controls);leftLayout->addWidget(wrap);return current;
+        auto *controls=new QHBoxLayout;controls->addWidget(slider,1);controls->addWidget(spin);
+        auto *hint=new QLabel(note);hint->setObjectName("muted");hint->setWordWrap(true);
+        vl->addLayout(head);vl->addLayout(controls);vl->addWidget(hint);leftLayout->addWidget(wrap);return current;
     };
-    torqueCurrent_=addValueRow("转矩指令 TorqueCmd","B1–2 · 0.1 N·m/bit · 偏移 -1000",torqueSlider_,torque_,"0.0 N·m");
-    speedCurrent_=addValueRow("转速指令 SpeedCmd","B3–4 · 1 rpm/bit · 偏移 -30000",speedSlider_,speed_,"1200 rpm");
-    positionCurrent_=addValueRow("位置指令 PosCmd","B5–6 · 1 cnt/bit · 偏移 -32768",positionSlider_,position_,"0 cnt");
+    torqueCurrent_=addValueRow("转矩指令 TorqueCmd","B1–2 · 0.1 N·m/bit · 偏移 -1000",torqueSlider_,torque_,"0.0 N·m","-1000～1000 N·m，正转矩前进，负转矩后退。");
+    speedCurrent_=addValueRow("转速指令 SpeedCmd","B3–4 · 1 rpm/bit · 偏移 -30000",speedSlider_,speed_,"1200 rpm","-30000～30000 rpm，正转速前进，负转速后退。");
+    positionCurrent_=addValueRow("位置指令 PosCmd","B5–6 · 1 cnt/bit · 偏移 -32768",positionSlider_,position_,"0 cnt","一机械周 1000；正前方 0，左转 90° 为 -250，右转 90° 为 250。");
+    auto *positionPresets=new QHBoxLayout;positionPresets->setSpacing(8);
+    const QList<QPair<QString,int>> positionOptions={{"左转 90°（-250）",-250},{"正前方（0）",0},{"右转 90°（250）",250}};
+    for(const auto &option:positionOptions){
+        auto *button=new QPushButton(option.first);button->setObjectName("modeButton");button->setCursor(Qt::PointingHandCursor);
+        connect(button,&QPushButton::clicked,this,[this,value=option.second](){position_->setValue(value);});
+        positionPresets->addWidget(button);
+    }
+    positionPresets->addStretch(1);leftLayout->addLayout(positionPresets);
     leftLayout->addStretch(1);
     auto *right=new QWidget;auto *rightLayout=new QVBoxLayout(right);rightLayout->setContentsMargins(0,0,0,0);rightLayout->setSpacing(8);
     auto *dataHead=new QHBoxLayout;dataHead->addWidget(new QLabel("报文数据 DATA · 可编辑（8 Bytes / 十六进制）"));dataHead->addStretch(1);
