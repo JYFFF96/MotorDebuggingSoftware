@@ -18,6 +18,8 @@
 #include <QSignalBlocker>
 #include <QLineEdit>
 #include <QCheckBox>
+#include <QSlider>
+#include <QButtonGroup>
 #include <QTimer>
 #include <QVector>
 
@@ -31,6 +33,8 @@ private slots:
     void onFrames(const QVector<CanFrame>&frames);
     void sendCommand();
     void sendRawFrame();
+    void togglePeriodicSend(bool enabled);
+    void sendPeriodicCommand();
     void updateWave();
     void updateWaveReadout();
     void toggleSimulation();
@@ -49,6 +53,8 @@ private:
     bool frameMatchesFilter(const CanFrame &frame, bool transmit) const;
     void syncCommandDataFromParameters();
     bool syncCommandParametersFromData(QString *error=nullptr);
+    void refreshCommandDecodeTable();
+    bool sendCurrentCommand(bool confirm);
     void appendLog(const QString &text);
 
     CanAdapter adapter_;
@@ -74,7 +80,16 @@ private:
     QSpinBox *speed_=nullptr,*position_=nullptr;
     bool syncingCommandFields_=false;
     QComboBox *driveMode_=nullptr;
-    QCheckBox *enableCommand_=nullptr,*locateCommand_=nullptr;
+    QCheckBox *enableCommand_=nullptr,*locateCommand_=nullptr,*periodicSend_=nullptr;
+    QSpinBox *sendPeriod_=nullptr,*sendCount_=nullptr;
+    QSlider *torqueSlider_=nullptr,*speedSlider_=nullptr,*positionSlider_=nullptr;
+    QLabel *commandBitLabels_[8]{};
+    QTableWidget *commandDecodeTable_=nullptr;
+    QLabel *torqueCurrent_=nullptr,*speedCurrent_=nullptr,*positionCurrent_=nullptr,*sentCountLabel_=nullptr;
+    QButtonGroup *driveModeButtons_=nullptr;
+    QTimer commandTimer_;
+    int periodicSent_=0;
+    quint64 totalCommandSent_=0;
     QLabel *commandPreview_=nullptr;
     QTimer waveTimer_;
     QTimer simulationTimer_;
