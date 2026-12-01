@@ -25,6 +25,7 @@ private slots:
     void sendCommand();
     void sendRawFrame();
     void updateWave();
+    void updateWaveReadout();
     void showPage(int index);
 private:
     QWidget *buildDashboard();
@@ -47,7 +48,10 @@ private:
     QLabel *paramLabels_[4]{};
     QLabel *statusSummary_=nullptr,*faultSummary_=nullptr;
     WaveformWidget *wave_=nullptr;
-    QComboBox *waveMetric_=nullptr;
+    QLabel *waveHeading_=nullptr,*waveCurrent_=nullptr,*waveSource_=nullptr;
+    QLabel *waveStats_[4]{};
+    QVector<QPushButton*> waveTabs_;
+    bool freshStatus1_=false,freshStatus2_=false,freshStatus3_=false;
     QTableWidget *frameTable_=nullptr;
     QTableWidget *faultTable_=nullptr,*limitTable_=nullptr;
     QPlainTextEdit *logView_=nullptr;
