@@ -2,6 +2,7 @@
 #include "motorprotocol.h"
 #include <QApplication>
 #include <QDateTime>
+#include <QtMath>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
