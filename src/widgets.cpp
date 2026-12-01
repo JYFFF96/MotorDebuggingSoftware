@@ -24,11 +24,11 @@ void GaugeWidget::paintEvent(QPaintEvent*)
     p.setPen(QPen(QColor("#58cbe8"),10,Qt::SolidLine,Qt::RoundCap));p.drawArc(QRectF(c.x()-r,c.y()-r,r*2,r*2),225*16,int(-270*16*ratio));
     for(int i=0;i<=6;++i){double a=qDegreesToRadians(225.0-i*45.0);QPointF a1(c.x()+qCos(a)*(r-5),c.y()-qSin(a)*(r-5));QPointF a2(c.x()+qCos(a)*(r-17),c.y()-qSin(a)*(r-17));p.setPen(QPen(QColor("#50627d"),2));p.drawLine(a1,a2);}
     const double angle=qDegreesToRadians(225.0-270.0*ratio);p.setPen(QPen(QColor("#e6eefb"),2.5));p.drawLine(c,QPointF(c.x()+qCos(angle)*(r-24),c.y()-qSin(angle)*(r-24)));p.setBrush(QColor("#dce8f8"));p.setPen(Qt::NoPen);p.drawEllipse(c,4,4);
-    p.setPen(QColor("#f1f6ff"));QFont f=p.font();f.setBold(true);f.setPointSize(18);p.setFont(f);p.drawText(QRect(0,int(c.y()+18),width(),30),Qt::AlignCenter,QString::number(displayValue,'f',1));
+    p.setPen(QColor("#f1f6ff"));QFont f=p.font();f.setBold(true);f.setPointSize(18);p.setFont(f);p.drawText(QRect(0,int(c.y()+18),width(),30),Qt::AlignCenter,QString::number(displayValue,'f',directional_ && unit_ == "rpm" ? 0 : 1));
     f.setPointSize(9);f.setBold(false);p.setFont(f);p.setPen(QColor("#8ca2c1"));const QString direction = directional_ && value_ != 0.0 ? (value_ < 0.0 ? "后退" : "前进") : QString();
     const QString caption = title_ + (direction.isEmpty() ? QString() : QString(" · ") + direction);
     p.drawText(QRect(0,height()-30,width(),20),Qt::AlignCenter,caption+"  "+unit_);
-    p.drawText(QRect(8,int(c.y()+r-10),45,18),Qt::AlignLeft,QString::number(min_,'g',3));p.drawText(QRect(width()-53,int(c.y()+r-10),45,18),Qt::AlignRight,QString::number(max_,'g',3));
+    p.drawText(QRect(8,int(c.y()+r-10),60,18),Qt::AlignLeft,QString::number(min_,'f',0));p.drawText(QRect(width()-68,int(c.y()+r-10),60,18),Qt::AlignRight,QString::number(max_,'f',0));
 }
 WaveformWidget::WaveformWidget(QWidget *parent):QWidget(parent)
 {
