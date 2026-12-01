@@ -14,6 +14,8 @@
 #include <QTableWidget>
 #include <QComboBox>
 #include <QSpinBox>
+#include <QDoubleSpinBox>
+#include <QSignalBlocker>
 #include <QLineEdit>
 #include <QCheckBox>
 #include <QTimer>
@@ -45,6 +47,8 @@ private:
     void addFrameRow(const CanFrame &frame, bool transmit=false);
     void refreshFrameTable();
     bool frameMatchesFilter(const CanFrame &frame, bool transmit) const;
+    void syncCommandDataFromParameters();
+    bool syncCommandParametersFromData(QString *error=nullptr);
     void appendLog(const QString &text);
 
     CanAdapter adapter_;
@@ -66,7 +70,9 @@ private:
     QTableWidget *faultTable_=nullptr,*limitTable_=nullptr;
     QPlainTextEdit *logView_=nullptr;
     QLineEdit *rawId_=nullptr,*rawData_=nullptr;
-    QSpinBox *torque_=nullptr,*speed_=nullptr,*position_=nullptr;
+    QDoubleSpinBox *torque_=nullptr;
+    QSpinBox *speed_=nullptr,*position_=nullptr;
+    bool syncingCommandFields_=false;
     QComboBox *driveMode_=nullptr;
     QCheckBox *enableCommand_=nullptr,*locateCommand_=nullptr;
     QLabel *commandPreview_=nullptr;
