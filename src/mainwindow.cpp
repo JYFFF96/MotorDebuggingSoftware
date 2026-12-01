@@ -237,7 +237,7 @@ QWidget *MainWindow::buildDashboard()
     auto addStatus = [statusRow](const QString &name, const QString &text, const QString &color) {
         auto *pill = new QLabel(QString("●  %1：%2").arg(name, text));
         pill->setObjectName("dashboardStatusPill");
-        pill->setStyleSheet(QString("QLabel#dashboardStatusPill{color:%1;}").arg(color));
+        pill->setStyleSheet(QString("color:%1;").arg(color));
         statusRow->addWidget(pill);
         return pill;
     };
