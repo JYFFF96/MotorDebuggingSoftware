@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets)
+
 qt_add_executable(MotorDebuggingSoftware
     src/main.cpp
     src/mainwindow.h src/mainwindow.cpp
@@ -13,7 +14,11 @@ qt_add_executable(MotorDebuggingSoftware
     src/widgets.h src/widgets.cpp
     resources/app.qrc
 )
+
 if(WIN32)
+    # RC files resolve icon paths from the build directory on MSVC.
+    configure_file(resources/app.ico ${CMAKE_CURRENT_BINARY_DIR}/app.ico COPYONLY)
     target_sources(MotorDebuggingSoftware PRIVATE resources/app.rc)
 endif()
+
 target_link_libraries(MotorDebuggingSoftware PRIVATE Qt6::Widgets)

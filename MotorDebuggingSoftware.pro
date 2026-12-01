@@ -17,10 +17,10 @@ HEADERS += \
     src/canadapter.h \
     src/widgets.h
 
-INCLUDEPATH += $PWD/src
+INCLUDEPATH += $$PWD/src
 
-RESOURCES += resources/app.qrc
-win32:RC_ICONS = $PWD/resources/app.ico
+RESOURCES += $$PWD/resources/app.qrc
+win32:RC_ICONS = $$PWD/resources/app.ico
 
 win32 {
     # ControlCAN.dll is supplied by the adapter vendor; place it beside the EXE.
