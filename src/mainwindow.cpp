@@ -69,24 +69,19 @@ MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
     auto *connectCard = new QPushButton;
     connectCard->setObjectName("connectCard");
     connectCard->setCursor(Qt::PointingHandCursor);
-    auto *connectLayout = new QVBoxLayout(connectCard);
+    auto *connectLayout = new QHBoxLayout(connectCard);
     connectLayout->setContentsMargins(11, 9, 11, 9);
-    connectLayout->setSpacing(7);
-    auto *connectHeader = new QHBoxLayout;
+    connectLayout->setSpacing(9);
     auto *connectIcon = new QLabel("⚙");
     connectIcon->setObjectName("connectIcon");
     auto *connectTitle = new QLabel("设备连接");
     connectTitle->setObjectName("connectTitle");
     sideConnectionState_ = new QLabel("● 未连接");
     sideConnectionState_->setObjectName("sideConnectionState");
-    connectHeader->addWidget(connectIcon);
-    connectHeader->addWidget(connectTitle);
-    connectHeader->addStretch();
-    connectHeader->addWidget(sideConnectionState_);
-    sideConnectionInfo_ = new QLabel("USBCAN-II · 设备 0 / CAN 1");
-    sideConnectionInfo_->setObjectName("sideConnectionInfo");
-    connectLayout->addLayout(connectHeader);
-    connectLayout->addWidget(sideConnectionInfo_);
+    connectLayout->addWidget(connectIcon);
+    connectLayout->addWidget(connectTitle);
+    connectLayout->addStretch();
+    connectLayout->addWidget(sideConnectionState_);
     connect(connectCard, &QPushButton::clicked, this, &MainWindow::toggleConnection);
     sv->addWidget(connectCard);
 
@@ -147,7 +142,6 @@ void MainWindow::applyStyle()
     #connectIcon{background:transparent;color:#65d3f2;font-size:11pt}
     #connectTitle{background:transparent;color:#eaf3ff;font-size:9pt;font-weight:700}
     #sideConnectionState{background:transparent;color:#7e91ab;font-size:8pt}
-    #sideConnectionInfo{background:transparent;color:#8499b7;font-size:8pt;padding-left:20px}
     #navGroupTitle{background:transparent;color:#526985;font-size:8pt;font-weight:600;padding:8px 7px 1px 7px}
     #navButton{background:transparent;border:1px solid transparent;border-radius:7px;text-align:left;padding:9px 11px;color:#9db1ce;font-size:9.5pt}
     #navButton:hover{background:#0d1726;border:1px solid #203247;color:#dcecff}
@@ -251,9 +245,6 @@ void MainWindow::toggleConnection()
             sideConnectionState_->setText(connected ? "● 已连接" : "● 未连接");
             sideConnectionState_->setStyleSheet(connected ? "color:#55d6a2;" : "color:#8292a9;");
         }
-        if (sideConnectionInfo_)
-            sideConnectionInfo_->setText(QString("USBCAN-II · 设备 %1 / CAN %2 · %3 kbit/s")
-                                         .arg(currentDeviceIndex_).arg(currentChannel_ + 1).arg(currentBaudKbps_));
         if (auto *footer = findChild<QLabel*>("sidebarFooter"))
             footer->setText(connected ? "●  USBCAN-II · 已连接\n通讯协议 V5.2 · 2022.06.30"
                                       : "●  USBCAN-II · 等待连接\n通讯协议 V5.2 · 2022.06.30");
