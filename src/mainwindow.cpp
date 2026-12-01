@@ -725,7 +725,16 @@ void MainWindow::toggleConnection()
 }
 void MainWindow::onFrames(const QVector<CanFrame>&frames)
 {
-    for(const auto &f:frames){recentFrames_.append(f);if(recentFrames_.size()>500)recentFrames_.remove(0,recentFrames_.size()-500);addFrameRow(f);MotorProtocol::parse(f,nodeId_,state_);}
+    for(const auto &f:frames){
+        recentFrames_.append(f);
+        if(recentFrames_.size()>500)recentFrames_.remove(0,recentFrames_.size()-500);
+        addFrameRow(f);
+        if(MotorProtocol::parse(f,nodeId_,state_)){
+            if(f.id==MotorProtocol::status1BaseId+quint32(nodeId_))freshStatus1_=true;
+            else if(f.id==MotorProtocol::status2BaseId+quint32(nodeId_))freshStatus2_=true;
+            else if(f.id==MotorProtocol::status3BaseId+quint32(nodeId_))freshStatus3_=true;
+        }
+    }
     updateDashboard();
 }
 void MainWindow::addFrameRow(const CanFrame &f,bool transmit)
@@ -815,8 +824,46 @@ void MainWindow::sendRawFrame()
 void MainWindow::appendLog(const QString &s){if(logView_)logView_->appendPlainText(QDateTime::currentDateTime().toString("HH:mm:ss.zzz")+"  "+s);}
 void MainWindow::updateWave()
 {
-    if(!wave_)return;const QString m=waveMetric_->currentText();double v=0;
-    if(m=="实际转速")v=state_.speedRpm;else if(m=="实际转矩")v=state_.torqueNm;else if(m=="母线电压")v=state_.busVoltageV;else if(m=="母线电流")v=state_.busCurrentA;else if(m=="相电流")v=state_.phaseCurrentA;else if(m=="当前位置")v=state_.position;else if(m=="电机温度")v=state_.motorTempC;else v=state_.controllerTempC;
-    if(state_.hasStatus1||state_.hasStatus2||state_.hasStatus3)wave_->appendValue(v);
+    if(!wave_)return;
+    const qint64 now=QDateTime::currentMSecsSinceEpoch();
+    // Only record values from newly received CAN status frames, not stale
+    // values after a device has disconnected.
+    if(freshStatus1_){
+        wave_->appendSample(0,state_.speedRpm,now);
+        wave_->appendSample(1,state_.torqueNm,now);
+        wave_->appendSample(6,state_.motorTempC,now);
+        wave_->appendSample(7,state_.controllerTempC,now);
+    }
+    if(freshStatus2_){
+        wave_->appendSample(2,state_.busVoltageV,now);
+        wave_->appendSample(3,state_.busCurrentA,now);
+        wave_->appendSample(4,state_.phaseCurrentA,now);
+    }
+    if(freshStatus3_)wave_->appendSample(5,state_.position,now);
+    freshStatus1_=freshStatus2_=freshStatus3_=false;
+    wave_->refreshDisplay();
+    updateWaveReadout();
 }
+void MainWindow::updateWaveReadout()
+{
+    if(!wave_)return;
+    const int metric=wave_->metric();
+    const QString name=WaveformWidget::metricName(metric);
+    const QString unit=WaveformWidget::metricUnit(metric);
+    const WaveStats s=wave_->stats(metric,QDateTime::currentMSecsSinceEpoch());
+    if(waveHeading_)waveHeading_->setText("实时波形 · "+name);
+    if(waveCurrent_)waveCurrent_->setText(s.valid ?
+        QString("当前 %1 %2").arg(s.current,0,'f',2).arg(unit) : "当前 --");
+    const QString captions[]={"当前","平均","最小","最大"};
+    const double values[]={s.current,s.average,s.minimum,s.maximum};
+    for(int i=0;i<4;++i){
+        if(waveStats_[i])waveStats_[i]->setText(s.valid ?
+            QString("%1  %2 %3").arg(captions[i]).arg(values[i],0,'f',2).arg(unit) :
+            captions[i]+"  --");
+    }
+    if(waveSource_)waveSource_->setText(
+        QString("数据来源：%1   ·   转速、转矩、温度来自 Status1（20 ms）；电压、电流来自 Status2（100 ms）；位置来自 Status3（10 ms）。")
+        .arg(WaveformWidget::metricSource(metric)));
+}
+
 void MainWindow::showPage(int i){pages_->setCurrentIndex(i);}
