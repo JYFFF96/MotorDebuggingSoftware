@@ -42,7 +42,7 @@ private:
     int nodeId_=1;
     int currentDeviceIndex_=0,currentChannel_=0,currentBaudKbps_=250;
     QStackedWidget *pages_=nullptr;
-    QLabel *sideConnectionInfo_=nullptr,*sideConnectionState_=nullptr;
+    QLabel *sideConnectionState_=nullptr;
     QVector<GaugeWidget*> gauges_;
     QLabel *paramLabels_[4]{};
     QLabel *statusSummary_=nullptr,*faultSummary_=nullptr;
