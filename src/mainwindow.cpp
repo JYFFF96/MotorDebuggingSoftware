@@ -390,7 +390,7 @@ QWidget *MainWindow::buildDashboard()
     tipsLayout->setSpacing(7);
     const QString tipTitles[] = {"01  使能回读","02  模式跟随","03  负载与限功率","04  报文溯源"};
     const QString tipTexts[] = {
-        "VCU_Enable 由 0 置 1 后，Status1 的 Bit0 回读为 1，电磁刹转为松闸，仅表开始响应指令。",
+        "VCU_Enable 由 0 置 1 后，Status1 的 Bit0 回读为 1，电磁刹转为松闸，仪表开始响应指令。",
         "速度模式下设定 SpeedCmd，对比仪表转速与 SpeedFdk 回读；位置模式下观察 PosFdk 逐步趋近 PosCmd。",
         "负载增大时转矩、相电流与温度同步上升；温度达到阈值后 Status2 的限功率位置 1，可在故障诊断页查看。",
         "「报文与指令」页可对照发送帧的原始 DATA 与字段解析，验证 Intel 小端与偏移量的换算。"
