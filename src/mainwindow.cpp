@@ -733,16 +733,121 @@ QWidget *MainWindow::buildCanPage()
 }
 QWidget *MainWindow::buildFaultPage()
 {
-    auto *p=new QWidget;auto *v=new QVBoxLayout(p);faultTable_=new QTableWidget(0,3);faultTable_->setHorizontalHeaderLabels({"故障代码","故障名称","当前状态"});faultTable_->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
-    const int codes[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,27,29,35,37,40,41};
-    for(int c:codes){int r=faultTable_->rowCount();faultTable_->insertRow(r);faultTable_->setItem(r,0,new QTableWidgetItem(QString("0x%1").arg(c,2,16,QChar('0')).toUpper()));faultTable_->setItem(r,1,new QTableWidgetItem(MotorProtocol::faultName(c)));faultTable_->setItem(r,2,new QTableWidgetItem(c==0?"正常":"未触发"));}v->addWidget(panel("故障代码表 · Status1 Byte7",faultTable_),3);
-    limitTable_=new QTableWidget(13,3);
-    limitTable_->setHorizontalHeaderLabels({"协议位","限功率/故障标志","状态"});
-    limitTable_->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
-    const QString limitNames[]={"电机过温限功率","控制器过温限功率","过压限功率","欠压限功率","相电流限功率","母线电流限功率","超速限速","过载限幅","功率超限限功率","控制器温度传感器损坏限功率","电机温度传感器损坏限功率","母线电流传感器故障","通讯故障"};
-    for(int i=0;i<13;++i){limitTable_->setItem(i,0,new QTableWidgetItem(QString("Bit%1").arg(48+i)));limitTable_->setItem(i,1,new QTableWidgetItem(limitNames[i]));limitTable_->setItem(i,2,new QTableWidgetItem("未触发"));}
-    v->addWidget(panel("限功率模式位 · Status2 Byte6-7",limitTable_),2);
-    auto *hint=new QLabel("故障码定义来自通讯协议第 4 章。0 表示无故障；非零代码显示对应故障名称。是否需要停车/降功率，应结合控制器厂家安全规范判断。");hint->setWordWrap(true);v->addWidget(panel("诊断说明",hint));return p;
+    auto *page = new QWidget;
+    auto *root = new QVBoxLayout(page);
+    root->setContentsMargins(2, 2, 2, 2);
+    root->setSpacing(12);
+
+    auto *summary = new QWidget;
+    auto *summaryLayout = new QHBoxLayout(summary);
+    summaryLayout->setContentsMargins(0, 0, 0, 0);
+    summaryLayout->setSpacing(10);
+    auto makeSummaryCard = [summary](const QString &title, const QString &badge,
+                                    QLabel **valueOut, const QString &accent) {
+        auto *card = new QFrame(summary);
+        card->setObjectName("faultSummaryCard");
+        card->setStyleSheet(QString("QFrame#faultSummaryCard{background:#101827;border:1px solid #1d2b3e;border-left:3px solid %1;border-radius:8px;}").arg(accent));
+        auto *layout = new QVBoxLayout(card);
+        layout->setContentsMargins(12, 8, 12, 8);
+        layout->setSpacing(3);
+        auto *top = new QHBoxLayout;
+        auto *name = new QLabel(title);
+        name->setStyleSheet("color:#8298b7;font-size:9pt;background:transparent;border:0;");
+        auto *tag = new QLabel(badge);
+        tag->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        tag->setStyleSheet("color:#526985;font-size:8pt;background:transparent;border:0;");
+        top->addWidget(name);
+        top->addStretch();
+        top->addWidget(tag);
+        layout->addLayout(top);
+        auto *value = new QLabel("--");
+        value->setStyleSheet("color:#edf4ff;font-size:20pt;font-weight:700;background:transparent;border:0;");
+        layout->addWidget(value);
+        *valueOut = value;
+        return card;
+    };
+    summaryLayout->addWidget(makeSummaryCard("故障代码", "Status1 · Byte7", &faultCodeValueLabel_, "#ed7777"), 1);
+    summaryLayout->addWidget(makeSummaryCard("系统状态", "Status1 · Bit3-4", &systemStateValueLabel_, "#62cde8"), 1);
+    summaryLayout->addWidget(makeSummaryCard("限功率位", "Status2 · Bit48-Bit60", &limitCountValueLabel_, "#f0c34e"), 1);
+    summaryLayout->addWidget(makeSummaryCard("变化记录", "本地", &faultHistoryCountLabel_, "#a68cf5"), 1);
+    root->addWidget(summary);
+
+    auto *faultGrid = new QWidget;
+    auto *faultGridLayout = new QGridLayout(faultGrid);
+    faultGridLayout->setContentsMargins(2, 2, 2, 2);
+    faultGridLayout->setHorizontalSpacing(8);
+    faultGridLayout->setVerticalSpacing(7);
+    const int codes[] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,27,29,35,37,40,41};
+    for (int i = 0; i < int(sizeof(codes) / sizeof(codes[0])); ++i) {
+        const int code = codes[i];
+        auto *card = new QFrame;
+        card->setObjectName("faultCodeCard");
+        card->setMinimumHeight(34);
+        card->setStyleSheet("QFrame#faultCodeCard{background:#101827;border:1px solid #223148;border-radius:6px;}");
+        auto *row = new QHBoxLayout(card);
+        row->setContentsMargins(9, 5, 9, 5);
+        auto *label = new QLabel(QString("0x%1   %2").arg(code, 2, 16, QChar('0')).toUpper().arg(MotorProtocol::faultName(code)));
+        label->setObjectName("faultCodeCardLabel");
+        label->setStyleSheet("color:#8fa6c5;font-size:8pt;background:transparent;border:0;");
+        row->addWidget(label, 1);
+        faultCodeCards_.append(label);
+        faultGridLayout->addWidget(card, i / 5, i % 5);
+    }
+    root->addWidget(panel("故障代码表 · Status1 / Byte7", faultGrid), 5);
+
+    auto *lower = new QHBoxLayout;
+    lower->setSpacing(12);
+    auto *limitContent = new QWidget;
+    auto *limitGrid = new QGridLayout(limitContent);
+    limitGrid->setContentsMargins(2, 2, 2, 2);
+    limitGrid->setHorizontalSpacing(7);
+    limitGrid->setVerticalSpacing(7);
+    const QString limitNames[] = {
+        "电机过温限功率", "控制器过温限功率", "过压限功率", "欠压限功率",
+        "相电流限功率", "母线电流限功率", "超速限速", "过载限幅",
+        "功率超限限功率", "控制器温度传感器损坏限功率",
+        "电机温度传感器损坏限功率", "母线电流传感器故障", "通讯故障"
+    };
+    for (int i = 0; i < 13; ++i) {
+        auto *card = new QFrame;
+        card->setObjectName("limitBitCard");
+        card->setMinimumHeight(32);
+        card->setStyleSheet("QFrame#limitBitCard{background:#101827;border:1px solid #223148;border-radius:6px;}");
+        auto *row = new QHBoxLayout(card);
+        row->setContentsMargins(8, 4, 8, 4);
+        auto *label = new QLabel(QString("Bit%1   %2   ·   --").arg(48 + i).arg(limitNames[i]));
+        label->setObjectName("limitBitCardLabel");
+        label->setStyleSheet("color:#8fa6c5;font-size:8pt;background:transparent;border:0;");
+        label->setWordWrap(true);
+        row->addWidget(label, 1);
+        limitBitCards_.append(label);
+        limitGrid->addWidget(card, i / 3, i % 3);
+    }
+    lower->addWidget(panel("限功率/保护状态位 · Status2 / Bit48-Bit60", limitContent), 1);
+
+    auto *historyContent = new QWidget;
+    auto *historyLayout = new QVBoxLayout(historyContent);
+    historyLayout->setContentsMargins(0, 0, 0, 0);
+    faultHistoryTable_ = new QTableWidget(0, 4);
+    faultHistoryTable_->setHorizontalHeaderLabels({"时间", "代码变化", "故障说明", "状态"});
+    faultHistoryTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    faultHistoryTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    faultHistoryTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    faultHistoryTable_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    faultHistoryTable_->verticalHeader()->setVisible(false);
+    faultHistoryTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    faultHistoryTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    faultHistoryTable_->setAlternatingRowColors(true);
+    faultHistoryTable_->setMinimumHeight(190);
+    historyLayout->addWidget(faultHistoryTable_);
+    lower->addWidget(panel("故障变化记录 · ErrorCode 跳变", historyContent), 1);
+    root->addLayout(lower, 3);
+
+    auto *hint = new QLabel("故障代码来自 Status1 Byte7；系统状态来自 Status1 Bit3-Bit4；限功率/保护状态来自 Status2 Bit48-Bit60。变化记录在收到首帧 Status1 后建立基线，仅记录后续故障代码变化，最多保留 100 条。");
+    hint->setWordWrap(true);
+    hint->setStyleSheet("color:#7188a8;font-size:8pt;padding:2px 4px;");
+    root->addWidget(hint);
+    return page;
 }
 QWidget *MainWindow::buildProtocolPage()
 {
@@ -965,8 +1070,34 @@ void MainWindow::onFrames(const QVector<CanFrame>&frames)
 {
     for(const auto &f:frames){
         addFrameRow(f,false);
+        const bool wasStatus1 = state_.hasStatus1;
         if(MotorProtocol::parse(f,nodeId_,state_)){
-            if(f.id==MotorProtocol::status1BaseId+quint32(nodeId_))freshStatus1_=true;
+            if(f.id==MotorProtocol::status1BaseId+quint32(nodeId_)) {
+                freshStatus1_=true;
+                if (!wasStatus1) {
+                    hasRecordedErrorCode_ = true;
+                    lastRecordedErrorCode_ = state_.errorCode;
+                } else if (hasRecordedErrorCode_ && state_.errorCode != lastRecordedErrorCode_) {
+                    const int oldCode = lastRecordedErrorCode_;
+                    const int newCode = state_.errorCode;
+                    if (faultHistoryTable_) {
+                        const int row = faultHistoryTable_->rowCount();
+                        faultHistoryTable_->insertRow(row);
+                        faultHistoryTable_->setItem(row, 0, new QTableWidgetItem(QDateTime::currentDateTime().toString("HH:mm:ss.zzz")));
+                        faultHistoryTable_->setItem(row, 1, new QTableWidgetItem(QString("0x%1 → 0x%2").arg(oldCode, 2, 16, QChar('0')).arg(newCode, 2, 16, QChar('0')).toUpper()));
+                        faultHistoryTable_->setItem(row, 2, new QTableWidgetItem(newCode == 0 ? "恢复正常" : MotorProtocol::faultName(newCode)));
+                        auto *statusItem = new QTableWidgetItem(newCode == 0 ? "已恢复" : "当前故障");
+                        statusItem->setForeground(newCode == 0 ? QColor("#55d6a2") : QColor("#ed7777"));
+                        faultHistoryTable_->setItem(row, 3, statusItem);
+                        while (faultHistoryTable_->rowCount() > 100) faultHistoryTable_->removeRow(0);
+                        faultHistoryTable_->scrollToBottom();
+                    }
+                    appendLog(QString("故障代码变化：0x%1 → 0x%2（%3）")
+                        .arg(oldCode, 2, 16, QChar('0')).arg(newCode, 2, 16, QChar('0'))
+                        .arg(newCode == 0 ? "恢复正常" : MotorProtocol::faultName(newCode)));
+                    lastRecordedErrorCode_ = newCode;
+                }
+            }
             else if(f.id==MotorProtocol::status2BaseId+quint32(nodeId_))freshStatus2_=true;
             else if(f.id==MotorProtocol::status3BaseId+quint32(nodeId_))freshStatus3_=true;
         }
@@ -1065,17 +1196,61 @@ void MainWindow::updateDashboard()
             .arg(state_.driveModeSpeed ? "速度" : "扭矩"));
     if (faultSummary_)
         faultSummary_->setText(QString("故障：%1（%2）").arg(state_.errorCode).arg(MotorProtocol::faultName(state_.errorCode)));
-    if (faultTable_) {
-        for (int r = 0; r < faultTable_->rowCount(); ++r) {
-            bool ok = false;
-            int code = faultTable_->item(r, 0)->text().mid(2).toInt(&ok, 16);
-            faultTable_->item(r, 2)->setText(ok && code == state_.errorCode && code != 0 ? "当前故障" :
-                code == 0 && state_.errorCode == 0 ? "正常" : "未触发");
+    if (faultCodeValueLabel_)
+        faultCodeValueLabel_->setText(state_.hasStatus1
+            ? QString("0x%1 · %2").arg(state_.errorCode, 2, 16, QChar('0')).toUpper().arg(MotorProtocol::faultName(state_.errorCode))
+            : "--");
+    if (systemStateValueLabel_)
+        systemStateValueLabel_->setText(!state_.hasStatus1 ? "--" :
+            state_.systemState == 0 ? "自检" : state_.systemState == 1 ? "待机" :
+            state_.systemState == 2 ? "故障" : "保留");
+    int activeLimits = 0;
+    for (int i = 0; i < 13; ++i)
+        if (state_.limitFlags & (1u << i)) ++activeLimits;
+    if (limitCountValueLabel_)
+        limitCountValueLabel_->setText(state_.hasStatus2 ? QString("%1 项").arg(activeLimits) : "--");
+    if (faultHistoryCountLabel_)
+        faultHistoryCountLabel_->setText(faultHistoryTable_ ? QString("%1 条").arg(faultHistoryTable_->rowCount()) : "0 条");
+
+    const int codes[] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,27,29,35,37,40,41};
+    for (int i = 0; i < faultCodeCards_.size() && i < int(sizeof(codes)/sizeof(codes[0])); ++i) {
+        auto *label = faultCodeCards_[i];
+        if (!label) continue;
+        const int code = codes[i];
+        const bool active = state_.hasStatus1 && state_.errorCode == code && code != 0;
+        const bool normal = state_.hasStatus1 && state_.errorCode == 0 && code == 0;
+        label->setText(QString("0x%1   %2%3").arg(code, 2, 16, QChar('0')).toUpper()
+            .arg(MotorProtocol::faultName(code)).arg(active ? "   · 当前故障" : normal ? "   · 正常" : ""));
+        if (auto *card = qobject_cast<QFrame*>(label->parentWidget())) {
+            card->setStyleSheet(active
+                ? "QFrame#faultCodeCard{background:#321c24;border:1px solid #a94d5b;border-radius:6px;}"
+                : normal
+                    ? "QFrame#faultCodeCard{background:#142a29;border:1px solid #28604f;border-radius:6px;}"
+                    : "QFrame#faultCodeCard{background:#101827;border:1px solid #223148;border-radius:6px;}");
         }
+        label->setStyleSheet(active ? "color:#ff9a9a;font-size:8pt;font-weight:700;background:transparent;border:0;"
+            : normal ? "color:#6bd6ad;font-size:8pt;font-weight:700;background:transparent;border:0;"
+                     : "color:#8fa6c5;font-size:8pt;background:transparent;border:0;");
     }
-    if (limitTable_) {
-        for (int i = 0; i < 13; ++i)
-            limitTable_->item(i, 2)->setText((state_.limitFlags & (1u << i)) ? "触发" : "未触发");
+    const QString limitNames[] = {
+        "电机过温限功率", "控制器过温限功率", "过压限功率", "欠压限功率",
+        "相电流限功率", "母线电流限功率", "超速限速", "过载限幅",
+        "功率超限限功率", "控制器温度传感器损坏限功率",
+        "电机温度传感器损坏限功率", "母线电流传感器故障", "通讯故障"
+    };
+    for (int i = 0; i < limitBitCards_.size() && i < 13; ++i) {
+        const bool triggered = state_.hasStatus2 && (state_.limitFlags & (1u << i));
+        auto *label = limitBitCards_[i];
+        if (!label) continue;
+        label->setText(QString("Bit%1   %2   ·   %3").arg(48 + i).arg(limitNames[i])
+            .arg(!state_.hasStatus2 ? "--" : triggered ? "触发" : "正常"));
+        if (auto *card = qobject_cast<QFrame*>(label->parentWidget()))
+            card->setStyleSheet(triggered
+                ? "QFrame#limitBitCard{background:#30271a;border:1px solid #80652f;border-radius:6px;}"
+                : "QFrame#limitBitCard{background:#101827;border:1px solid #223148;border-radius:6px;}");
+        label->setStyleSheet(triggered
+            ? "color:#f3c76b;font-size:8pt;font-weight:700;background:transparent;border:0;"
+            : "color:#8fa6c5;font-size:8pt;background:transparent;border:0;");
     }
 }
 void MainWindow::syncCommandDataFromParameters()
