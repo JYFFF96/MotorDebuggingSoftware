@@ -43,6 +43,8 @@ private:
     void applyStyle();
     void updateDashboard();
     void addFrameRow(const CanFrame &frame, bool transmit=false);
+    void refreshFrameTable();
+    bool frameMatchesFilter(const CanFrame &frame, bool transmit) const;
     void appendLog(const QString &text);
 
     CanAdapter adapter_;
@@ -60,6 +62,7 @@ private:
     QVector<QPushButton*> waveTabs_;
     bool freshStatus1_=false,freshStatus2_=false,freshStatus3_=false;
     QTableWidget *frameTable_=nullptr;
+    int currentFrameFilter_=0;
     QTableWidget *faultTable_=nullptr,*limitTable_=nullptr;
     QPlainTextEdit *logView_=nullptr;
     QLineEdit *rawId_=nullptr,*rawData_=nullptr;
@@ -73,5 +76,6 @@ private:
     qint64 simulationStartMs_=0;
     int simulationTick_=0;
     bool simulationActive_=false;
-    QVector<CanFrame> recentFrames_;
+    struct FrameMonitorRecord { CanFrame frame; bool transmit=false; qint64 timestampMs=0; };
+    QVector<FrameMonitorRecord> recentFrames_;
 };
