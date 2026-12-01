@@ -31,11 +31,93 @@ MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
 {
     setWindowTitle("新能源汽车驱动电机调试软件");resize(1500,920);setMinimumSize(1100,720);
     auto *root=new QWidget;setCentralWidget(root);auto *outer=new QHBoxLayout(root);outer->setContentsMargins(0,0,0,0);outer->setSpacing(0);
-    auto *side=new QWidget;side->setObjectName("sidebar");side->setFixedWidth(220);auto *sv=new QVBoxLayout(side);sv->setContentsMargins(14,16,14,14);
-    auto *brand=new QLabel("M   新能源汽车驱动电机调试软件\n      中置电机 · 通讯协议 V5.2");brand->setObjectName("brand");sv->addWidget(brand);sv->addSpacing(22);
-    const QStringList names={"实时监控","实时波形","报文与指令","故障诊断","协议对照"};
-    for(int i=0;i<names.size();++i){auto *b=new QPushButton(names[i]);b->setObjectName("navButton");b->setCheckable(true);b->setChecked(i==0);sv->addWidget(b);connect(b,&QPushButton::clicked,this,[this,i,names,b](){for(auto *w:findChildren<QPushButton*>("navButton"))w->setChecked(w==b);showPage(i);});}
-    sv->addStretch();auto *foot=new QLabel("●  CAN 监控准备就绪\n通讯协议：V5.2 · Intel 小端");foot->setObjectName("muted");sv->addWidget(foot);
+    // Left navigation: brand, adapter status, grouped pages and footer.
+    auto *side = new QWidget;
+    side->setObjectName("sidebar");
+    side->setFixedWidth(249);
+    auto *sv = new QVBoxLayout(side);
+    sv->setContentsMargins(10, 12, 10, 12);
+    sv->setSpacing(8);
+
+    auto *brandCard = new QFrame;
+    brandCard->setObjectName("brandCard");
+    auto *brandLayout = new QHBoxLayout(brandCard);
+    brandLayout->setContentsMargins(6, 4, 6, 4);
+    brandLayout->setSpacing(9);
+    auto *avatar = new QLabel("M");
+    avatar->setObjectName("appAvatar");
+    avatar->setAlignment(Qt::AlignCenter);
+    avatar->setFixedSize(34, 34);
+    auto *brandText = new QWidget;
+    auto *brandTextLayout = new QVBoxLayout(brandText);
+    brandTextLayout->setContentsMargins(0, 0, 0, 0);
+    brandTextLayout->setSpacing(2);
+    auto *brandTitle = new QLabel("新能源汽车驱动电机调试软件");
+    brandTitle->setObjectName("brandTitle");
+    auto *brandSubTitle = new QLabel("中置电机 · 通讯协议 V5.2");
+    brandSubTitle->setObjectName("brandSubTitle");
+    brandTextLayout->addWidget(brandTitle);
+    brandTextLayout->addWidget(brandSubTitle);
+    brandLayout->addWidget(avatar);
+    brandLayout->addWidget(brandText, 1);
+    sv->addWidget(brandCard);
+
+    auto *connectCard = new QFrame;
+    connectCard->setObjectName("connectCard");
+    auto *connectLayout = new QVBoxLayout(connectCard);
+    connectLayout->setContentsMargins(11, 9, 11, 9);
+    connectLayout->setSpacing(7);
+    auto *connectHeader = new QHBoxLayout;
+    auto *connectIcon = new QLabel("⚙");
+    connectIcon->setObjectName("connectIcon");
+    auto *connectTitle = new QLabel("设备连接");
+    connectTitle->setObjectName("connectTitle");
+    sideConnectionState_ = new QLabel("● 未连接");
+    sideConnectionState_->setObjectName("sideConnectionState");
+    connectHeader->addWidget(connectIcon);
+    connectHeader->addWidget(connectTitle);
+    connectHeader->addStretch();
+    connectHeader->addWidget(sideConnectionState_);
+    sideConnectionInfo_ = new QLabel("USBCAN-II · 设备 0 / CAN 1");
+    sideConnectionInfo_->setObjectName("sideConnectionInfo");
+    connectLayout->addLayout(connectHeader);
+    connectLayout->addWidget(sideConnectionInfo_);
+    sv->addWidget(connectCard);
+
+    auto addGroupTitle = [sv](const QString &text) {
+        auto *label = new QLabel(text);
+        label->setObjectName("navGroupTitle");
+        sv->addWidget(label);
+    };
+    auto *navGroup = new QButtonGroup(this);
+    navGroup->setExclusive(true);
+    auto addNavButton = [this, sv, navGroup](const QString &glyph, const QString &text, int pageIndex, bool checked = false) {
+        auto *button = new QPushButton(glyph + "   " + text);
+        button->setObjectName("navButton");
+        button->setCheckable(true);
+        button->setChecked(checked);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setMinimumHeight(42);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        navGroup->addButton(button);
+        sv->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, pageIndex]() { showPage(pageIndex); });
+    };
+
+    addGroupTitle("运行监控");
+    addNavButton("◉", "实时监控", 0, true);
+    addNavButton("∿", "实时波形", 1);
+    addGroupTitle("调试控制");
+    addNavButton("≡", "报文与指令", 2);
+    addNavButton("!", "故障诊断", 3);
+    addGroupTitle("协议资料");
+    addNavButton("▤", "协议对照", 4);
+
+    sv->addStretch();
+    auto *footer = new QLabel("●  USBCAN-II · 等待连接\n通讯协议 V5.2 · 2022.06.30");
+    footer->setObjectName("sidebarFooter");
+    footer->setWordWrap(true);
+    sv->addWidget(footer);
     outer->addWidget(side);
     auto *right=new QWidget;auto *rv=new QVBoxLayout(right);rv->setContentsMargins(0,0,0,0);rv->setSpacing(0);outer->addWidget(right,1);
     auto *top=new QWidget;top->setObjectName("topbar");auto *th=new QHBoxLayout(top);th->setContentsMargins(18,10,18,10);
@@ -44,8 +126,15 @@ MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
     channel_=new QComboBox;channel_->addItems({"CAN 1","CAN 2"});
     baud_=new QComboBox;baud_->addItems({"250 kbit/s","500 kbit/s"});
     th->addWidget(new QLabel("设备"));th->addWidget(deviceIndex_);th->addWidget(new QLabel("通道"));th->addWidget(channel_);th->addWidget(new QLabel("波特率"));th->addWidget(baud_);
+    auto updateSidebarDeviceInfo = [this]() {
+        if (sideConnectionInfo_)
+            sideConnectionInfo_->setText(QString("USBCAN-II · 设备 %1 / CAN %2").arg(deviceIndex_->currentIndex()).arg(channel_->currentIndex()+1));
+    };
+    connect(deviceIndex_, qOverload<int>(&QComboBox::currentIndexChanged), this, [updateSidebarDeviceInfo](int){ updateSidebarDeviceInfo(); });
+    connect(channel_, qOverload<int>(&QComboBox::currentIndexChanged), this, [updateSidebarDeviceInfo](int){ updateSidebarDeviceInfo(); });
     connectButton_=new QPushButton("连接 USBCAN-II");connectButton_->setObjectName("primaryButton");th->addWidget(connectButton_);connect(connectButton_,&QPushButton::clicked,this,&MainWindow::toggleConnection);
     connectionLabel_=new QLabel("● 未连接");connectionLabel_->setObjectName("muted");th->addWidget(connectionLabel_);rv->addWidget(top);
+    updateSidebarDeviceInfo();
     pages_=new QStackedWidget;pages_->setContentsMargins(18,16,18,18);pages_->addWidget(buildDashboard());pages_->addWidget(buildWavePage());pages_->addWidget(buildCanPage());pages_->addWidget(buildFaultPage());pages_->addWidget(buildProtocolPage());rv->addWidget(pages_,1);
     applyStyle();connect(&adapter_,&CanAdapter::framesReceived,this,&MainWindow::onFrames);
     connect(&waveTimer_,&QTimer::timeout,this,&MainWindow::updateWave);waveTimer_.start(100);
@@ -56,9 +145,20 @@ void MainWindow::applyStyle()
     setStyleSheet(R"(
     QWidget{background:#0a0f18;color:#dce7f8;font-family:"Microsoft YaHei UI";font-size:9pt}
     #sidebar{background:#080d15;border-right:1px solid #1b293b}
-    #brand{font-size:13px;font-weight:700;color:#eaf4ff;line-height:1.6}
-    #navButton{background:transparent;border:1px solid transparent;text-align:left;padding:11px 12px;color:#9db1ce;border-radius:6px}
-    #navButton:hover,#navButton:checked{background:#122333;border:1px solid #24455c;color:#66d4f1}
+    #brandCard{background:transparent;border:0}
+    #appAvatar{background:#56b7ff;color:#071321;font-size:16pt;font-weight:800;border-radius:8px}
+    #brandTitle{background:transparent;color:#eff7ff;font-size:9pt;font-weight:700}
+    #brandSubTitle{background:transparent;color:#7188a8;font-size:8pt}
+    #connectCard{background:#0c1421;border:1px solid #223249;border-radius:9px}
+    #connectIcon{background:transparent;color:#65d3f2;font-size:11pt}
+    #connectTitle{background:transparent;color:#eaf3ff;font-size:9pt;font-weight:700}
+    #sideConnectionState{background:transparent;color:#7e91ab;font-size:8pt}
+    #sideConnectionInfo{background:transparent;color:#8499b7;font-size:8pt;padding-left:20px}
+    #navGroupTitle{background:transparent;color:#526985;font-size:8pt;font-weight:600;padding:8px 7px 1px 7px}
+    #navButton{background:transparent;border:1px solid transparent;border-radius:7px;text-align:left;padding:9px 11px;color:#9db1ce;font-size:9.5pt}
+    #navButton:hover{background:#0d1726;border:1px solid #203247;color:#dcecff}
+    #navButton:checked{background:#102333;border:1px solid #21445b;color:#75dcfa;font-weight:700}
+    #sidebarFooter{background:transparent;color:#637b99;font-size:8pt;border-top:1px solid #182638;padding-top:10px}
     #topbar{background:#0b111c;border-bottom:1px solid #1b293b}
     #topTitle{font-weight:700;color:#eaf4ff}
     #panel{background:#101827;border:1px solid #1d2a3d;border-radius:10px}
@@ -74,7 +174,8 @@ void MainWindow::applyStyle()
     QHeaderView::section{background:#172235;color:#8fa6c4;border:0;padding:7px}
     QCheckBox{spacing:7px;color:#a9bdd8}
     QTabWidget::pane{border:1px solid #24354b}
-    QScrollBar:vertical{background:#0b1220;width:10px}QScrollBar::handle:vertical{background:#2b3d55;border-radius:4px}
+    QScrollBar:vertical{background:#0b1220;width:10px}
+    QScrollBar::handle:vertical{background:#2b3d55;border-radius:4px}
     )");
 }
 QWidget *MainWindow::buildDashboard()
@@ -146,10 +247,10 @@ QWidget *MainWindow::buildProtocolPage()
 }
 void MainWindow::toggleConnection()
 {
-    if(adapter_.isConnected()){adapter_.closeDevice();connectionLabel_->setText("● 未连接");connectButton_->setText("连接 USBCAN-II");appendLog("CAN 已断开");return;}
+    if(adapter_.isConnected()){adapter_.closeDevice();connectionLabel_->setText("● 未连接");connectionLabel_->setStyleSheet("color:#8292a9;");if(sideConnectionState_){sideConnectionState_->setText("● 未连接");sideConnectionState_->setStyleSheet("color:#8292a9;");}if(auto *footer=findChild<QLabel*>("sidebarFooter"))footer->setText("●  USBCAN-II · 等待连接\n通讯协议 V5.2 · 2022.06.30");connectButton_->setText("连接 USBCAN-II");appendLog("CAN 已断开");return;}
     QString err;const int baud=baud_->currentIndex()==0?250:500;
     if(!adapter_.openDevice(deviceIndex_->currentIndex(),channel_->currentIndex(),baud,&err)){QMessageBox::warning(this,"连接失败",err);appendLog("连接失败："+err);return;}
-    connectionLabel_->setText("● 已连接");connectButton_->setText("断开连接");appendLog(QString("USBCAN-II 已连接：设备%1 / CAN%2 / %3 kbit/s").arg(deviceIndex_->currentIndex()).arg(channel_->currentIndex()+1).arg(baud));
+    connectionLabel_->setText("● 已连接");connectionLabel_->setStyleSheet("color:#55d6a2;");if(sideConnectionState_){sideConnectionState_->setText("● 已连接");sideConnectionState_->setStyleSheet("color:#55d6a2;");}if(auto *footer=findChild<QLabel*>("sidebarFooter"))footer->setText("●  USBCAN-II · 已连接\n通讯协议 V5.2 · 2022.06.30");connectButton_->setText("断开连接");appendLog(QString("USBCAN-II 已连接：设备%1 / CAN%2 / %3 kbit/s").arg(deviceIndex_->currentIndex()).arg(channel_->currentIndex()+1).arg(baud));
 }
 void MainWindow::onFrames(const QVector<CanFrame>&frames)
 {
