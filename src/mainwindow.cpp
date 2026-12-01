@@ -21,6 +21,25 @@
 #include <QSizePolicy>
 #include <QSettings>
 #include <QRegularExpression>
+#include <QMouseEvent>
+#include <functional>
+
+class ClickableFrame : public QFrame
+{
+public:
+    using QFrame::QFrame;
+    std::function<void()> clicked;
+protected:
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton && rect().contains(event->pos())) {
+            if (clicked) clicked();
+            event->accept();
+            return;
+        }
+        QFrame::mouseReleaseEvent(event);
+    }
+};
 
 static QLabel *valueLabel(const QString &v="--")
 {
@@ -66,23 +85,29 @@ MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
     brandLayout->addWidget(brandText, 1);
     sv->addWidget(brandCard);
 
-    auto *connectCard = new QPushButton;
+    auto *connectCard = new ClickableFrame;
     connectCard->setObjectName("connectCard");
     connectCard->setCursor(Qt::PointingHandCursor);
+    connectCard->setFixedHeight(52);
     auto *connectLayout = new QHBoxLayout(connectCard);
-    connectLayout->setContentsMargins(11, 9, 11, 9);
-    connectLayout->setSpacing(9);
+    connectLayout->setContentsMargins(12, 8, 12, 8);
+    connectLayout->setSpacing(10);
+
     auto *connectIcon = new QLabel("⚙");
     connectIcon->setObjectName("connectIcon");
+    connectIcon->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto *connectTitle = new QLabel("设备连接");
     connectTitle->setObjectName("connectTitle");
-    sideConnectionState_ = new QLabel("● 未连接");
+    connectTitle->setAttribute(Qt::WA_TransparentForMouseEvents);
+    sideConnectionState_ = new QLabel(adapter_.isConnected() ? "● 已连接" : "● 未连接");
     sideConnectionState_->setObjectName("sideConnectionState");
+    sideConnectionState_->setAttribute(Qt::WA_TransparentForMouseEvents);
+
     connectLayout->addWidget(connectIcon);
     connectLayout->addWidget(connectTitle);
-    connectLayout->addStretch();
+    connectLayout->addStretch(1);
     connectLayout->addWidget(sideConnectionState_);
-    connect(connectCard, &QPushButton::clicked, this, &MainWindow::toggleConnection);
+    connectCard->clicked = [this]() { toggleConnection(); };
     sv->addWidget(connectCard);
 
     auto addGroupTitle = [sv](const QString &text) {
@@ -138,7 +163,7 @@ void MainWindow::applyStyle()
     #appAvatar{background:#56b7ff;color:#071321;font-size:16pt;font-weight:800;border-radius:8px}
     #brandTitle{background:transparent;color:#eff7ff;font-size:9pt;font-weight:700}
     #brandSubTitle{background:transparent;color:#7188a8;font-size:8pt}
-    #connectCard{background:#0c1421;border:1px solid #223249;border-radius:9px;text-align:left;padding:0}#connectCard:hover{background:#111e2e;border:1px solid #34708c}
+    #connectCard{background:#0c1421;border:1px solid #223249;border-radius:9px}#connectCard:hover{background:#111e2e;border:1px solid #34708c}#connectCard:pressed{background:#14263a;border:1px solid #55b9dc}
     #connectIcon{background:transparent;color:#65d3f2;font-size:11pt}
     #connectTitle{background:transparent;color:#eaf3ff;font-size:9pt;font-weight:700}
     #sideConnectionState{background:transparent;color:#7e91ab;font-size:8pt}
