@@ -378,7 +378,7 @@ QWidget *MainWindow::buildDashboard()
     gaugeGrid->setVerticalSpacing(0);
     const QStringList gaugeTitles = {"实际转速","实际转矩","电机温度","控制器温度"};
     const QStringList gaugeUnits = {"rpm","N·m","°C","°C"};
-    const double gaugeMin[] = {-30000,-1000,-40,-40};
+    const double gaugeMin[] = {0,0,-40,-40};
     const double gaugeMax[] = {30000,1000,205,205};
     for (int i = 0; i < 4; ++i) {
         auto *card = new QFrame;
@@ -387,6 +387,7 @@ QWidget *MainWindow::buildDashboard()
         layout->setContentsMargins(5, 5, 5, 5);
         layout->setSpacing(0);
         auto *gauge = new GaugeWidget(gaugeTitles[i], gaugeUnits[i], gaugeMin[i], gaugeMax[i]);
+        if (i < 2) gauge->setDirectional(true);
         gauge->setMinimumSize(145, 225);
         gauge->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         gauges_ << gauge;
