@@ -876,6 +876,8 @@ void MainWindow::toggleConnection()
     connect(actionButton, &QPushButton::clicked, &dialog, [&, this]() {
         if (adapter_.isConnected()) {
             adapter_.closeDevice();
+            commandTimer_.stop();
+            if (periodicSend_) { QSignalBlocker blocker(periodicSend_); periodicSend_->setChecked(false); }
             updateSidebar(false);
             status->setText("● 未连接");
             status->setStyleSheet("color:#8292a9;");
