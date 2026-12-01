@@ -873,15 +873,115 @@ QWidget *MainWindow::buildFaultPage()
 }
 QWidget *MainWindow::buildProtocolPage()
 {
-    auto *p=new QWidget;auto *v=new QVBoxLayout(p);auto *table=new QTableWidget(0,5);table->setHorizontalHeaderLabels({"报文名称","CAN ID（NodeId=1）","方向","周期","定义"});table->horizontalHeader()->setSectionResizeMode(4,QHeaderView::Stretch);
-    const QString rows[][5]={{"VCU1_Command","0x201","VCU → MCU","20 ms","使能、驱动模式、定位、TorqueCmd、SpeedCmd、PosCmd"},{"MCU_Status1","0x181","MCU → VCU","20 ms","使能状态、模式、电磁刹、系统状态、实际转矩/转速、温度、故障码"},{"MCU_Status2","0x281","MCU → VCU","100 ms","母线电压、母线电流、相电流、限功率位"},{"MCU_Status3","0x381","MCU → VCU","10 ms","当前位置 PosFdk"}};
-    for(auto &line:rows){int r=table->rowCount();table->insertRow(r);for(int c=0;c<5;++c)table->setItem(r,c,new QTableWidgetItem(line[c]));}
-    v->addWidget(panel("CAN ID 分配",table));
-    auto *details=new QTableWidget(0,4);details->setHorizontalHeaderLabels({"字段","字节","比例/偏移","范围/说明"});details->horizontalHeader()->setSectionResizeMode(3,QHeaderView::Stretch);
-    const QString d[][4]={{"TorqueCmd / TorqueFdk","Byte1-2","0.1 Nm/bit，偏移 -1000 Nm","-1000～1000 Nm；正值前进，负值后退"},{"SpeedCmd / SpeedFdk","Byte3-4","1 rpm/bit，偏移 -30000","-30000～30000 rpm"},{"PosCmd / PosFdk","Byte5-6 / Byte0-1","1 count/bit，偏移 -32768","正前方 0；左转 90°=-250；右转 90°=250"},{"MotorTemp / ControlTemp","Byte5 / Byte6","1 °C/bit，偏移 -40","-40～205 °C"},{"Udc","Status2 Byte0-1","0.1 V/bit","0～200 V"},{"Idc","Status2 Byte2-3","0.1 A/bit，偏移 -1000 A","-1000～1000 A"},{"Iphase","Status2 Byte4-5","0.1 A/bit","0～1000 A"}};
-    for(auto &line:d){int r=details->rowCount();details->insertRow(r);for(int c=0;c<4;++c)details->setItem(r,c,new QTableWidgetItem(line[c]));}
-    v->addWidget(panel("字段速查 · Intel 小端",details),2);
-    auto *note=new QLabel("协议文件名为 V5.2_20220630，正文首页标注 V5.1 / 2022.05.31。第 3.4 节标题写作“驱动电机状态 2”，但报文名称和 ID 为 MCU_Status3 / 0x380+NodeId；软件按报文名称与 ID 解析，不擅自改写原文。CAN 波特率 250/500 kbit/s，由用户确认。");note->setWordWrap(true);v->addWidget(panel("协议备注",note));return p;
+    auto *page = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(2, 2, 2, 2);
+    layout->setSpacing(12);
+
+    auto *protocolNotes = new QLabel(
+        "Intel 小端（低字节在前）     |     故障位：0 正常 / 1 故障     |     预留字节填 00H     |     总线 250 kbit/s（按设备配置核实）");
+    protocolNotes->setObjectName("muted");
+    protocolNotes->setMinimumHeight(26);
+    layout->addWidget(panel("协议要点 · V5.2 / 2022.06.30", protocolNotes));
+
+    auto *idTable = new QTableWidget(0, 4);
+    idTable->setObjectName("protocolIdTable");
+    idTable->setHorizontalHeaderLabels({"帧名", "ID 规则", "当前 ID（NodeId = 1）", "方向 / 周期"});
+    idTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    idTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    idTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    idTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    idTable->verticalHeader()->setVisible(false);
+    idTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    idTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    idTable->setAlternatingRowColors(true);
+    const QString idRows[][4] = {
+        {"指令帧 VCU1_Command", "0x200 + NodeId", "0x201", "VCU → MCU · 20 ms"},
+        {"状态帧 MCU_Status1",  "0x180 + NodeId", "0x181", "MCU → VCU · 20 ms"},
+        {"状态帧 MCU_Status2",  "0x280 + NodeId", "0x281", "MCU → VCU · 100 ms"},
+        {"状态帧 MCU_Status3",  "0x380 + NodeId", "0x381", "MCU → VCU · 10 ms"}
+    };
+    for (const auto &row : idRows) {
+        int index = idTable->rowCount();
+        idTable->insertRow(index);
+        for (int column = 0; column < 4; ++column)
+            idTable->setItem(index, column, new QTableWidgetItem(row[column]));
+        idTable->setRowHeight(index, 31);
+    }
+    idTable->setFixedHeight(4 * 31 + idTable->horizontalHeader()->height() + 4);
+    layout->addWidget(panel("帧 ID 分配 · NodeId = 1", idTable));
+
+    auto *fields = new QTableWidget(0, 4);
+    fields->setObjectName("protocolFieldTable");
+    fields->setHorizontalHeaderLabels({"字节 / 位", "字段", "长度 / 精度", "范围 / 定义"});
+    fields->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    fields->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    fields->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    fields->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    fields->verticalHeader()->setVisible(false);
+    fields->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    fields->setSelectionBehavior(QAbstractItemView::SelectRows);
+    fields->setAlternatingRowColors(true);
+    fields->setWordWrap(false);
+
+    auto appendSection = [fields](const QString &title, const QString &metadata) {
+        int row = fields->rowCount();
+        fields->insertRow(row);
+        fields->setSpan(row, 0, 1, 4);
+        auto *item = new QTableWidgetItem(title + "    " + metadata);
+        item->setFlags(Qt::ItemIsEnabled);
+        item->setForeground(QColor("#6ad2e9"));
+        item->setBackground(QColor("#192536"));
+        QFont font = item->font();
+        font.setBold(true);
+        item->setFont(font);
+        fields->setItem(row, 0, item);
+        fields->setRowHeight(row, 33);
+    };
+    auto appendField = [fields](const QString &location, const QString &name,
+                                const QString &specification, const QString &meaning) {
+        int row = fields->rowCount();
+        fields->insertRow(row);
+        const QString values[] = {location, name, specification, meaning};
+        for (int column = 0; column < 4; ++column)
+            fields->setItem(row, column, new QTableWidgetItem(values[column]));
+        fields->setRowHeight(row, 31);
+    };
+
+    appendSection("指令 VCU1_Command", "0x201 · 20 ms");
+    appendField("B0 Bit0",   "使能",       "1 bit",                  "0 禁止 / 1 使能");
+    appendField("B0 Bit1–2", "DriveMode",  "2 bit",                  "0 扭矩 / 1 速度 / 2 位置");
+    appendField("B0 Bit3",   "LocateCmd",  "1 bit",                  "0 / 1");
+    appendField("B1–2",      "TorqueCmd",  "16 bit · 0.1 N·m/bit",  "-1000 ～ 1000 N·m，偏移 -1000");
+    appendField("B3–4",      "SpeedCmd",   "16 bit · 1 rpm/bit",    "-30000 ～ 30000 rpm，偏移 -30000");
+    appendField("B5–6",      "PosCmd",     "16 bit · 1 cnt/bit",    "-32768 ～ 32767 cnt，偏移 -32768");
+    appendField("B7",        "预留",       "8 bit",                  "00H");
+
+    appendSection("状态 MCU_Status1", "0x181 · 20 ms");
+    appendField("B0 Bit0",   "MCU_Enable", "1 bit",                 "0 / 1");
+    appendField("B0 Bit1",   "DriveMode",  "1 bit",                 "0 扭矩 / 1 速度");
+    appendField("B0 Bit2",   "电磁刹",     "1 bit",                 "0 抱死 / 1 松闸");
+    appendField("B0 Bit3–4", "系统状态",   "2 bit",                 "0 自检 / 1 待机 / 2 故障");
+    appendField("B1–2",      "TorqueFdk",  "16 bit · 0.1 N·m/bit", "-1000 ～ 1000 N·m，偏移 -1000");
+    appendField("B3–4",      "SpeedFdk",   "16 bit · 1 rpm/bit",   "-30000 ～ 30000 rpm，偏移 -30000");
+    appendField("B5",        "MotorTemp",  "8 bit · 1 °C/bit",     "-40 ～ 205 °C，偏移 -40");
+    appendField("B6",        "ControlTemp","8 bit · 1 °C/bit",    "-40 ～ 205 °C，偏移 -40");
+    appendField("B7",        "ErrorCode",  "8 bit",                 "故障码，见故障诊断页面");
+
+    appendSection("状态 MCU_Status2", "0x281 · 100 ms");
+    appendField("B0–1",      "Udc",        "16 bit · 0.1 V/bit",    "0 ～ 200 V");
+    appendField("B2–3",      "Idc",        "16 bit · 0.1 A/bit",    "-1000 ～ 1000 A，偏移 -1000");
+    appendField("B4–5",      "Iphase",     "16 bit · 0.1 A/bit",    "0 ～ 1000 A");
+    appendField("B6–7",      "限功率/保护位","16 bit · Bit48–Bit60","低 13 位有效，见故障诊断页面");
+
+    appendSection("状态 MCU_Status3", "0x381 · 10 ms");
+    appendField("B0–1",      "PosFdk",     "16 bit · 1 cnt/bit",   "-32768 ～ 32767 cnt，偏移 -32768");
+    appendField("B2–7",      "预留",       "48 bit",                 "00H");
+
+    auto *fieldsPanel = panel("字段速查 · 按报文字节顺序", fields);
+    fields->setMinimumHeight(340);
+    layout->addWidget(fieldsPanel, 1);
+    return page;
 }
 void MainWindow::toggleSimulation()
 {
