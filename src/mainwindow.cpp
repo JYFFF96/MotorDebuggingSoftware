@@ -785,7 +785,10 @@ QWidget *MainWindow::buildFaultPage()
     auto *faultGridLayout = new QGridLayout(faultGrid);
     faultGridLayout->setContentsMargins(2, 2, 2, 2);
     faultGridLayout->setHorizontalSpacing(8);
-    faultGridLayout->setVerticalSpacing(7);
+    faultGridLayout->setVerticalSpacing(6);
+    faultGridLayout->setAlignment(Qt::AlignTop);
+    // Keep six rows tightly packed instead of stretching them with panel height.
+    faultGrid->setFixedHeight(6 * 36 + 5 * 6 + 4);
     const int codes[] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,27,29,35,37,40,41};
     for (int i = 0; i < int(sizeof(codes) / sizeof(codes[0])); ++i) {
         const int code = codes[i];
@@ -808,7 +811,9 @@ QWidget *MainWindow::buildFaultPage()
         faultCodeCountLabels_.append(countLabel);
         faultGridLayout->addWidget(card, i / 5, i % 5);
     }
-    root->addWidget(panel("故障代码表 · Status1 / Byte7", faultGrid), 5);
+    auto *faultPanel = panel("故障代码表 · Status1 / Byte7", faultGrid);
+    faultPanel->setFixedHeight(320);
+    root->addWidget(faultPanel);
 
     auto *lower = new QHBoxLayout;
     lower->setSpacing(12);
@@ -816,7 +821,8 @@ QWidget *MainWindow::buildFaultPage()
     auto *limitGrid = new QGridLayout(limitContent);
     limitGrid->setContentsMargins(2, 2, 2, 2);
     limitGrid->setHorizontalSpacing(7);
-    limitGrid->setVerticalSpacing(7);
+    limitGrid->setVerticalSpacing(9);
+    limitGrid->setAlignment(Qt::AlignTop);
     const QString limitNames[] = {
         "电机过温限功率", "控制器过温限功率", "过压限功率", "欠压限功率",
         "相电流限功率", "母线电流限功率", "超速限速", "过载限幅",
@@ -826,7 +832,7 @@ QWidget *MainWindow::buildFaultPage()
     for (int i = 0; i < 13; ++i) {
         auto *card = new QFrame;
         card->setObjectName("limitBitCard");
-        card->setFixedHeight(36);
+        card->setFixedHeight(42);
         card->setStyleSheet("QFrame#limitBitCard{background:#101827;border:1px solid #223148;border-radius:6px;}");
         auto *row = new QHBoxLayout(card);
         row->setContentsMargins(8, 3, 8, 3);
@@ -856,7 +862,8 @@ QWidget *MainWindow::buildFaultPage()
     faultHistoryTable_->setMinimumHeight(190);
     historyLayout->addWidget(faultHistoryTable_);
     lower->addWidget(panel("故障变化记录 · ErrorCode 跳变", historyContent), 1);
-    root->addLayout(lower, 3);
+    // Give the remaining vertical space to the two lower panels and history table.
+    root->addLayout(lower, 1);
 
     auto *hint = new QLabel("故障代码来自 Status1 Byte7；右侧次数为各故障码累计发生次数，同一故障持续上报不会重复计数，数据保存在本机；系统状态来自 Status1 Bit3-Bit4；限功率/保护状态来自 Status2 Bit48-Bit60。变化记录最多保留 100 条。");
     hint->setWordWrap(true);
