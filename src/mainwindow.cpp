@@ -30,6 +30,14 @@ public:
     using QFrame::QFrame;
     std::function<void()> clicked;
 protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            event->accept();
+            return;
+        }
+        QFrame::mousePressEvent(event);
+    }
     void mouseReleaseEvent(QMouseEvent *event) override
     {
         if (event->button() == Qt::LeftButton && rect().contains(event->pos())) {
