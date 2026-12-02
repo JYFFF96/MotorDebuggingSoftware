@@ -30,7 +30,7 @@ win32 {
     # Ensure the output directory exists before the linker writes the EXE.
     QMAKE_PRE_LINK += if not exist "$$shell_path($$DESTDIR)" mkdir "$$shell_path($$DESTDIR)"
 
-    # Copy both supported CAN vendor runtime DLLs next to the executable.
+    # Resolve DLL paths from the project root (not the current shell directory).
     CONTROL_CAN_DLL = $$PWD/libs/ControlCAN.dll
     ECAN_VCI_DLL = $$PWD/libs/ECanVci64.dll
 
@@ -41,7 +41,8 @@ win32 {
     }
 
     exists($$ECAN_VCI_DLL) {
-        QMAKE_POST_LINK += $$QMAKE_COPY_FILE "$$shell_path($$ECAN_VCI_DLL)" "$$shell_path($$DESTDIR/ECanVci64.dll)"
+        # '&' separates the second copy command in the Windows post-link shell.
+        QMAKE_POST_LINK += & $$QMAKE_COPY_FILE "$$shell_path($$ECAN_VCI_DLL)" "$$shell_path($$DESTDIR/ECanVci64.dll)"
     } else {
         warning("libs/ECanVci64.dll not found; ECanVci runtime will not work.")
     }
