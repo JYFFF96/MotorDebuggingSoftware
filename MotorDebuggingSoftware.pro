@@ -28,7 +28,8 @@ win32 {
     DESTDIR = $$OUT_PWD/output
 
     # Ensure the output directory exists before the linker writes the EXE.
-    QMAKE_PRE_LINK += if not exist "$$shell_path($$DESTDIR)" mkdir "$$shell_path($$DESTDIR)"
+    QMAKE_PRE_LINK += if not exist "$shell_path($DESTDIR)" mkdir "$shell_path($DESTDIR)"
+    QMAKE_PRE_LINK += & if not exist "$shell_path($DESTDIR/config)" mkdir "$shell_path($DESTDIR/config)"
 
     # Resolve DLL paths from the project root (not the current shell directory).
     CONTROL_CAN_DLL = $$PWD/libs/ControlCAN.dll
@@ -45,5 +46,13 @@ win32 {
         QMAKE_POST_LINK += & $$QMAKE_COPY_FILE "$$shell_path($$ECAN_VCI_DLL)" "$$shell_path($$DESTDIR/ECanVci64.dll)"
     } else {
         warning("libs/ECanVci64.dll not found; ECanVci runtime will not work.")
+    }
+
+    # Deploy runtime configuration beside the executable.
+    CONFIG_INI = $PWD/config/config.ini
+    exists($CONFIG_INI) {
+        QMAKE_POST_LINK += & $QMAKE_COPY_FILE "$shell_path($CONFIG_INI)" "$shell_path($DESTDIR/config/config.ini)"
+    } else {
+        warning("config/config.ini not found; default runtime settings will be used.")
     }
 }
