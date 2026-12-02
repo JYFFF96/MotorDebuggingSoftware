@@ -23,6 +23,10 @@ RESOURCES += $$PWD/resources/app.qrc
 win32:RC_ICONS = $$PWD/resources/app.ico
 
 win32 {
+    # Place the executable in an output folder inside the active Qt Creator
+    # build directory. Debug and Release use their own build directories.
+    DESTDIR = $$OUT_PWD/output
+
     # ControlCAN.dll is supplied by the adapter vendor; place it beside the EXE.
     # It is dynamically loaded through QLibrary; no import library is required.
 }
