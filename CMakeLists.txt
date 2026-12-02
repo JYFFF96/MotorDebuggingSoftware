@@ -21,4 +21,16 @@ if(WIN32)
     target_sources(MotorDebuggingSoftware PRIVATE resources/app.rc)
 endif()
 
+# Keep the executable in the build directory's output folder.
+# Separate Qt Creator Debug/Release build directories remain independent.
+set_target_properties(MotorDebuggingSoftware PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/output"
+)
+foreach(config Debug Release RelWithDebInfo MinSizeRel)
+    string(TOUPPER "${config}" config_upper)
+    set_target_properties(MotorDebuggingSoftware PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${config_upper} "${CMAKE_BINARY_DIR}/output"
+    )
+endforeach()
+
 target_link_libraries(MotorDebuggingSoftware PRIVATE Qt6::Widgets)
