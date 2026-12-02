@@ -37,3 +37,16 @@ Windows 实机连接需要将与设备驱动匹配、具备合法授权的 `Cont
 ## 当前状态
 
 第一阶段：工程骨架、协议解析、USBCAN-II 适配层与主要页面框架。真实硬件联调和 Windows MSVC 编译需在本地完成。
+
+
+## 运行配置
+
+程序启动时会读取 EXE 同级目录下的 `config/config.ini`。当前可配置功能：
+
+```ini
+[Features]
+# 是否显示顶部的“启动模拟”按钮：true 显示，false 隐藏
+ShowSimulationButton=true
+```
+
+修改该值后重新启动软件即可生效，无需重新编译。配置文件缺失或值无法识别时，默认显示模拟按钮。qmake 和 CMake 构建均会将该文件复制到各自 Debug/Release 的 `output/config/config.ini`。
