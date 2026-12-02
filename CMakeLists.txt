@@ -19,6 +19,17 @@ if(WIN32)
     # RC files resolve icon paths from the build directory on MSVC.
     configure_file(resources/app.ico ${CMAKE_CURRENT_BINARY_DIR}/app.ico COPYONLY)
     target_sources(MotorDebuggingSoftware PRIVATE resources/app.rc)
+
+    # Deploy ControlCAN.dll next to the EXE after each successful build.
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/libs/ControlCAN.dll")
+        add_custom_command(TARGET MotorDebuggingSoftware POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/libs/ControlCAN.dll"
+                "$<TARGET_FILE_DIR:MotorDebuggingSoftware>/ControlCAN.dll"
+            COMMENT "Copying ControlCAN.dll to output directory")
+    else()
+        message(WARNING "libs/ControlCAN.dll not found; CAN runtime will not work until the vendor DLL is added.")
+    endif()
 endif()
 
 # Keep the executable in the build directory's output folder.
