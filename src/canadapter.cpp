@@ -18,8 +18,13 @@ bool CanAdapter::openDevice(int index,int channel,int baud,QString *error)
     if(error)*error="ControlCAN.dll 仅支持 Windows。";
     return false;
 #else
-    library_.setFileName(QDir(QCoreApplication::applicationDirPath()).filePath("ControlCAN.dll"));
-    if(!library_.load()){if(error)*error=library_.errorString();return false;}
+    const QString dllPath=QDir(QCoreApplication::applicationDirPath()).filePath("ControlCAN.dll");
+    library_.setFileName(dllPath);
+    if(!library_.load()){
+        if(error)*error=QString("加载 CAN 驱动失败：%1\\n请确认 ControlCAN.dll 与程序位数一致，并已放在程序目录：%2")
+            .arg(library_.errorString(),dllPath);
+        return false;
+    }
     openFn_=reinterpret_cast<OpenFn>(library_.resolve("VCI_OpenDevice"));
     closeFn_=reinterpret_cast<CloseFn>(library_.resolve("VCI_CloseDevice"));
     initFn_=reinterpret_cast<InitFn>(library_.resolve("VCI_InitCAN"));
