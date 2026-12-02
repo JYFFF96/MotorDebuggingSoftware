@@ -138,6 +138,22 @@ static QFrame *panel(const QString &title, QWidget *content, QWidget *parent = n
 }
 MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
 {
+    // Read optional UI features from the config file beside the executable.
+    // If the file/key is missing or invalid, keep the simulator button visible
+    // to preserve the previous default behavior.
+    QSettings featureSettings(QCoreApplication::applicationDirPath() + "/config/config.ini",
+                              QSettings::IniFormat);
+    bool showSimulationButton = true;
+    if (featureSettings.contains("Features/ShowSimulationButton")) {
+        const QString value = featureSettings.value("Features/ShowSimulationButton")
+                                  .toString().trimmed().toLower();
+        if (value == "true" || value == "1" || value == "yes" || value == "on") {
+            showSimulationButton = true;
+        } else if (value == "false" || value == "0" || value == "no" || value == "off") {
+            showSimulationButton = false;
+        }
+    }
+
     setWindowTitle("新能源汽车驱动电机调试软件");resize(1500,920);setMinimumSize(1100,720);
     // Fault occurrence counts are retained locally across application restarts.
     QSettings faultSettings("JYFFF96", "MotorDebuggingSoftware");
@@ -243,14 +259,14 @@ MainWindow::MainWindow(QWidget *parent):QMainWindow(parent)
     auto *right=new QWidget;auto *rv=new QVBoxLayout(right);rv->setContentsMargins(0,0,0,0);rv->setSpacing(0);outer->addWidget(right,1);
     auto *top=new QWidget;top->setObjectName("topbar");auto *th=new QHBoxLayout(top);th->setContentsMargins(18,10,18,10);
     auto *title=new QLabel("新能源汽车驱动电机调试软件  |  中置电机通讯协议 V5.2 · 标准 CAN · Intel 小端");title->setObjectName("topTitle");th->addWidget(title);th->addStretch();
-#if ENABLE_SIMULATION_BUTTON
-    simulationButton_=new QPushButton("▶ 启动模拟");
-    simulationButton_->setObjectName("simulationButton");
-    simulationButton_->setCursor(Qt::PointingHandCursor);
-    simulationButton_->setFixedHeight(30);
-    th->addWidget(simulationButton_);
-    connect(simulationButton_,&QPushButton::clicked,this,&MainWindow::toggleSimulation);
-#endif
+if (showSimulationButton) {
+        simulationButton_=new QPushButton("▶ 启动模拟");
+        simulationButton_->setObjectName("simulationButton");
+        simulationButton_->setCursor(Qt::PointingHandCursor);
+        simulationButton_->setFixedHeight(30);
+        th->addWidget(simulationButton_);
+        connect(simulationButton_,&QPushButton::clicked,this,&MainWindow::toggleSimulation);
+    }
     rv->addWidget(top);
     pages_=new QStackedWidget;pages_->setContentsMargins(18,16,18,18);pages_->addWidget(buildDashboard());pages_->addWidget(buildWavePage());pages_->addWidget(buildCanPage());pages_->addWidget(buildFaultPage());pages_->addWidget(buildProtocolPage());rv->addWidget(pages_,1);
     applyStyle();connect(&adapter_,&CanAdapter::framesReceived,this,&MainWindow::onFrames);
