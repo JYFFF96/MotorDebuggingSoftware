@@ -7,6 +7,5 @@
 *.ilk
 *.obj
 *.exe
-*.dll
 *.log
 .DS_Store
