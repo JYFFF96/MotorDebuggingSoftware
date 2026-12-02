@@ -4,17 +4,17 @@ TARGET = MotorDebuggingSoftware
 CONFIG += c++17
 CONFIG -= app_bundle
 
-SOURCES += \\
-    src/main.cpp \\
-    src/mainwindow.cpp \\
-    src/motorprotocol.cpp \\
-    src/canadapter.cpp \\
+SOURCES += \
+    src/main.cpp \
+    src/mainwindow.cpp \
+    src/motorprotocol.cpp \
+    src/canadapter.cpp \
     src/widgets.cpp
 
-HEADERS += \\
-    src/mainwindow.h \\
-    src/motorprotocol.h \\
-    src/canadapter.h \\
+HEADERS += \
+    src/mainwindow.h \
+    src/motorprotocol.h \
+    src/canadapter.h \
     src/widgets.h
 
 INCLUDEPATH += $$PWD/src
