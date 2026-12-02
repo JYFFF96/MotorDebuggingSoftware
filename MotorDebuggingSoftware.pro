@@ -27,6 +27,11 @@ win32 {
     # build directory. Debug and Release use their own build directories.
     DESTDIR = $$OUT_PWD/output
 
-    # ControlCAN.dll is supplied by the adapter vendor; place it beside the EXE.
-    # It is dynamically loaded through QLibrary; no import library is required.
+    # Deploy the vendor runtime DLL beside the executable when present.
+    CONTROL_CAN_DLL = $PWD/libs/ControlCAN.dll
+    exists($CONTROL_CAN_DLL) {
+        QMAKE_POST_LINK += $QMAKE_COPY_FILE $shell_path($CONTROL_CAN_DLL) $shell_path($DESTDIR/ControlCAN.dll)
+    } else {
+        warning("libs/ControlCAN.dll not found; CAN runtime will not work until the vendor DLL is added.")
+    }
 }
