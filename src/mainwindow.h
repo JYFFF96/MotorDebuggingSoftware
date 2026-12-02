@@ -1,9 +1,5 @@
 #pragma once
 
-// Set to 0 to hide the temporary protocol data simulator button.
-#ifndef ENABLE_SIMULATION_BUTTON
-#define ENABLE_SIMULATION_BUTTON 1
-#endif
 #include "canadapter.h"
 #include "widgets.h"
 #include <QMainWindow>
